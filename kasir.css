@@ -1,0 +1,170 @@
+/* Cash register */
+#register{display:grid;grid-template-columns:minmax(0,1fr) clamp(330px,30%,415px);gap:var(--gap);align-items:start;scroll-margin-top:108px}
+#register .shop{min-width:0}
+#outlets,#categories,.caption,.cashbox,#denoms,.counter,.custom-head,.custom-foot,.option-group>div{display:flex;align-items:center;gap:8px}
+#outlets{flex-wrap:wrap;min-height:44px;margin-bottom:15px}
+#outlets p{font-weight:570;margin-right:6px}
+#team #outlets button{font-size:14px;border-radius:40px;border-color:transparent}
+#team #outlets button:hover{border-color:var(--green)}
+#outlets>.state{padding:9px 17px;border-radius:40px;background:white;font-weight:550;font-size:14px}
+#outlets .state:before{width:9px;height:9px}
+#outlets button .state{margin-left:5px}
+#register .menu-head{margin:0 0 16px}
+#team .menu-head h3{font-size:22px!important}
+#categories{gap:3px;background:white;padding:4px;border-radius:34px}
+#team #categories button{border:0;border-radius:30px;font-size:14px;padding:9px 16px;min-height:40px}
+#team #categories [aria-pressed=true],#team #register #pay:not(:disabled){background:var(--green);color:white}
+#products{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
+#team .product{border:0;border-radius:25px;flex-direction:column;align-items:stretch;justify-content:start;padding:9px;gap:0;text-align:left;animation:rise .44s var(--ease) calc(var(--index)*45ms) backwards}
+#team .product:disabled{opacity:1;cursor:default}
+#team .product:disabled .add-icon{background:#edf1ef;color:#62746f}
+.dish-photo{--tint:#ffcf54;display:grid;place-items:center;position:relative;isolation:isolate;border-radius:18px;overflow:hidden;background:radial-gradient(ellipse at 48% 39%,#fff8 0%,transparent 66%),var(--tint)}
+.dish-photo.burger{--tint:#ffb28a}
+.dish-photo.omelet{--tint:#c3e2c4}
+.dish-photo.bakar{--tint:#ebcdb6}
+.dish-photo.biasa{--tint:#ffdaa1}
+.dish-photo.bulat{--tint:#f6bbb6}
+.product .dish-photo{aspect-ratio:1.28}
+.product .dish-photo:before,.product .dish-photo:after{content:'';position:absolute;inset:0;pointer-events:none}
+.product .dish-photo:before{background:radial-gradient(#512a1238 1px,transparent 1.45px) 0 0/6px 6px;mask-image:linear-gradient(133deg,#000,transparent 33%,transparent 70%,#000)}
+.product .dish-photo:after{margin:auto;width:66%;aspect-ratio:1;border-radius:50%;border:1px dashed #64340c29;box-shadow:0 0 0 14px #fff2;z-index:-1}
+.dish-photo img{position:absolute;width:93%;height:90%;object-fit:contain;filter:drop-shadow(0 7px 5px #56290930);transition:transform .45s var(--ease)}
+.product .dish-photo img{animation:drift 4s ease-in-out calc(var(--index)*-.7s) infinite alternate}
+.product .kebab img{height:96%}
+.caption{justify-content:space-between;padding:14px 6px 8px;gap:3px}
+.caption b{display:block;font-size:clamp(16px,1.34vw,20px);line-height:1.2;letter-spacing:-.035em;font-weight:620}
+#team .caption small{display:block;margin-top:4px;font-size:13px;font-weight:440}
+.add-icon{display:grid;place-items:center;width:35px;height:35px;flex:none;background:#e1f6ec;color:var(--deep);border-radius:50%;transition:background .24s,color .24s}
+@media(hover:hover){
+ #team .product:enabled:hover{transform:translateY(-3px);box-shadow:0 10px 24px #2038310b}
+ .product:enabled:hover .dish-photo img{transform:scale(1.07) rotate(-3deg)}
+ .product:enabled:hover .add-icon{background:var(--green);color:white}
+ #team .option-group button:hover,#team #denoms button:hover{border-color:var(--green)}
+}
+#bill{position:sticky;top:110px;scroll-margin-top:110px;box-shadow:0 6px 24px #15281905}
+#count{font-size:13px;padding:5px 11px;border-radius:20px;background:#e2f5ec;color:var(--deep);font-weight:590}
+#lines{margin-top:12px;max-height:clamp(185px,35svh,480px);overflow:auto;scrollbar-width:thin}
+#lines .empty{border:1px dashed #dfe5e1;border-radius:18px;background:#fafbfa;padding:40px 12px}
+#bill .sum{padding:20px 0 16px;margin-top:12px;border-top:1.5px dashed #dce2df}
+#bill .sum strong{font-size:26px;color:var(--deep);line-height:1.2}
+#bill label{font-size:14px}
+.cashbox{border-radius:15px;border:1px solid #d9dfdc;padding-left:14px;color:var(--muted)}
+#team #cash{font-size:20px;font-weight:600;border:none;outline:none;color:#13241b;text-align:right;width:100%;padding:10px 14px}
+.cashbox:focus-within{outline:2px solid var(--green)}
+#denoms{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:10px}
+#team #denoms button{padding:6px 1px;font-size:13px;border-radius:12px;white-space:nowrap}
+#team #denoms [aria-pressed=true],#team .option-group [aria-pressed=true]{border-color:var(--green);background:#eaf9f2;color:var(--deep);box-shadow:inset 0 0 0 .5px var(--green)}
+#change{padding:17px 0}
+#change.short,.kitchen-note,#warning{color:#af3117}
+#team #pay,#team #add-food{min-height:50px;font-weight:600}
+#team #backmenu,#team #dock{display:none}
+.bill-line{padding:10px 0;border-top:1px solid var(--edge)}
+#team .edit{width:100%;align-items:start;border:0;justify-content:start;text-align:left;padding:0 0 10px;gap:12px}
+.edit .dish-photo,.custom-head .dish-photo{flex:none;width:56px;height:56px;border-radius:14px}
+.edit b,.bill-line .row>b{font-size:15px}
+#team .edit small{display:block;font-size:13px;font-weight:400}
+#team .edit .kitchen-note{color:#af3117}
+.edit u{color:var(--deep);font-size:13px}
+.counter{background:var(--soft);border-radius:30px;gap:2px}
+.counter b{min-width:24px;text-align:center}
+#team .counter button{width:44px;padding:0;background:transparent;border:0;font-size:20px;color:var(--deep)}
+#team .counter button:hover{background:#dcefe6;border-radius:50%}
+body:has(#custom[open]){overflow:hidden}
+#custom{width:min(540px,96%);max-width:100%;border:0;border-radius:26px;background:white;color:#14231e;padding:0;box-shadow:0 18px 70px #041c1633;max-height:90dvh}
+#custom[open]{display:flex;flex-direction:column;animation:sheet .34s var(--ease) backwards}
+#custom::backdrop{background:#09201c69;backdrop-filter:blur(4px);animation:veil .25s backwards}
+#custom.closing[open]{animation:sheet .18s ease-in reverse both}
+#custom.closing::backdrop{animation:veil .18s reverse both}
+.custom-head,.custom-foot{padding:16px 22px;gap:14px}
+.custom-head{border-bottom:1px solid var(--edge)}
+#team #custom-title{font-size:22px!important}
+#team #dismiss{margin-left:auto;font-size:25px;flex-shrink:0}
+#custom .options{padding:18px 22px 8px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.option-group{margin-bottom:16px}
+.option-group b{font-size:15px;font-weight:600}
+.option-group>div{margin-top:8px;flex-wrap:wrap}
+#team .option-group button{flex:1 0 auto;min-width:27%;gap:1px;flex-direction:column;font-size:14px;padding:9px 12px;transition:background .18s,border-color .18s}
+#team .option-group small{font-size:12px;font-weight:440}
+#team .option-group [aria-pressed=true] small{color:var(--deep)}
+#team #custom label{font-size:15px;margin-top:13px}
+#team #kitchen{font-size:16px;font-weight:440}
+#warning:not(:empty){font-size:14px;padding:8px 22px}
+.custom-foot{border-top:1px solid var(--edge);padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+#team #add-food{flex:1;padding:9px 10px}
+.done{padding:36px;text-align:center}
+#team .done h3{justify-content:center;font-size:23px!important}
+.done p{font-size:14px;margin-top:12px;color:var(--muted)}
+.done b{display:block;font-size:25px;margin:12px 0 25px;color:var(--deep)}
+@keyframes sheet{from{opacity:0;transform:translateY(48px) scale(.98)}}
+@keyframes veil{from{opacity:0}}
+@keyframes drift{from{translate:0 -1.6%}to{translate:0 2.1%}}
+@media(max-width:1050px){
+ #products{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:810px){
+ #register{display:block;scroll-margin-top:15px}
+ #products{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #bill{margin-top:16px;position:static;scroll-margin-top:12px}
+ #lines{max-height:none}
+ #team #backmenu{display:block;width:100%;border:0;color:var(--deep);margin-top:6px}
+ #team #dock{display:flex;position:fixed;bottom:calc(90px + env(safe-area-inset-bottom));left:4%;width:92%;box-shadow:0 5px 24px #0a3d2e33;min-height:52px;z-index:3;font-size:15px;transition:opacity .22s,translate .26s var(--ease)}
+ #dock b{margin-left:auto}
+ #team .at-bill #dock{opacity:0;translate:0 15px;pointer-events:none;visibility:hidden}
+}
+@media(max-width:620px){
+ #products{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #outlets{gap:7px;margin-bottom:12px}
+ #outlets p{width:100%;font-size:14px}
+ #team #outlets button{padding:7px 10px;font-size:13px;gap:4px}
+ #outlets button .state{font-size:12px}
+ #register .menu-head{gap:6px;margin-bottom:12px}
+ #team .menu-head h3{font-size:18px!important}
+ #team #categories button{padding:8px 11px;font-size:13px;min-height:44px}
+ #team .product{border-radius:19px;padding:6px}
+ .product .dish-photo{border-radius:14px;aspect-ratio:1.3}
+ .caption{padding:10px 4px 6px}
+ .add-icon{width:28px;height:28px}
+ #team .caption small{font-size:12px}
+ #custom{margin:auto 0 0;width:100%;border-radius:25px 25px 0 0;max-height:92dvh}
+ .custom-head,.custom-foot{padding-inline:16px;gap:9px}
+ #custom .options{padding-inline:16px}
+ #team .option-group button{padding:9px 7px}
+ #team #add-food{font-size:14px}
+}
+@media(max-width:380px){
+ .caption b{font-size:14px}
+ .add-icon{width:24px;height:24px}
+ #team .caption small{font-size:11px}
+ #team #categories button{padding-inline:8px}
+ #team .menu-head h3{font-size:16px!important}
+ #outlets button svg{display:none}
+ #team #dock{font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){#register *,#custom::backdrop{animation:none!important;transition:none!important}}
+
+/* Keep the active branch visible without taking a row away from the menu. */
+.shell:has(#register) .bar{margin-block:20px}
+.bar #outlets{margin:0}
+.bar #outlets>.state{padding:10px 15px}
+#team .bar #outlets button{padding-inline:12px}
+#team .bar .tools:has(#outlets){width:auto;justify-content:flex-end}
+#team .bar:has(#outlets){gap:8px}
+@media(min-width:811px){
+ #bill{padding-block:16px}
+ #lines{max-height:clamp(175px,38svh,440px)}
+ #bill .sum{padding:12px 0;margin-top:6px}
+ #bill .bill-line{padding:6px 0}
+ #team #bill .edit{padding-bottom:4px}
+ #change{padding:12px 0}
+ #team #denoms button{min-height:40px}
+ .product .dish-photo{max-height:21svh;min-height:120px}
+}
+@media(max-width:420px){
+ #team .bar:has(#outlets) #filter{padding-inline:12px 26px;font-size:14px}
+ .bar:has(#outlets) .choose svg:first-child{display:none}
+ .bar #outlets>.state{padding:9px 11px}
+ #team .bar #outlets button{font-size:13px;padding-inline:10px}
+ #register .menu-head{margin-bottom:8px}
+ .shell:has(#register) .bar{margin-block:13px}
+ .product .dish-photo{aspect-ratio:1.42}
+}

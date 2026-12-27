@@ -90,7 +90,7 @@ filter.onchange=()=>{
 el('team').addEventListener('click',e=>{
  const target=e.target.closest('[data-page]')
  if(!target||busy||me.initial)return
- if(target.dataset.page===page&&!view.querySelector('[data-page]')){window.scrollTo(0,0);return}
+ if(target.dataset.page===page&&!target.dataset.branch&&!target.matches('.retry')){window.scrollTo(0,0);return}
  if(!leave())return
  const next=target.dataset.page
  if(next==='Kasir'&&me.branch==='finance')return
@@ -106,11 +106,11 @@ function moveMarker(){
 }
 new ResizeObserver(moveMarker).observe(nav)
 async function go(next){
- if(page==='Kasir'&&next!=='Kasir'){cart={};receipt=''}
+ if(page==='Kasir'){el('register')?.dispose();cart={};receipt='';updateRegisterStatus=null}
  page=next
  serial++
  nav.hidden=el('rail').hidden=el('bell').hidden=!!me.initial
- filter.parentNode.hidden=page==='Akun'
+ filter.parentNode.hidden=page==='Akun'||(page==='Kasir'&&branch==='all')
  el('quick').hidden=page!=='Ringkasan'||me.branch==='finance'
  el('heading').innerHTML=me.initial?'Buat kata sandi baru':page==='Ringkasan'?'Selamat datang, <span>'+safe(me.name.split(' ')[0])+'</span>':page
  for(const btn of document.querySelectorAll('header [data-page],#rail button')){
@@ -123,13 +123,13 @@ async function go(next){
  view.innerHTML='<div class="loading" role="status">Memuat…</div>'
  if(page==='Akun'){account();view.classList.add('enter');return}
  try{await refresh()}catch(error){
-  view.innerHTML='<button data-page="'+page+'">Coba lagi</button>'
+  view.innerHTML='<button class="retry" data-page="'+page+'">Coba lagi</button>'
   throw error
  }
 }
 async function refresh(auto=false){
  const id=++serial
- const next=await api('data',{branch,summary:page==='Ringkasan'})
+ const next=await api('data',{branch,summary:['Ringkasan','Kasir'].includes(page)})
  if(id!==serial)return
  if(auto&&JSON.stringify(data)===JSON.stringify(next))return
  data=next
@@ -142,10 +142,13 @@ async function refresh(auto=false){
  if(page==='Pesanan')orders()
  if(page==='Absensi')attendance()
  if(page==='Stok')stock()
- if(page==='Kasir')pos()
+ if(page==='Kasir'){
+  if(auto&&el('register'))updateRegisterStatus()
+  else pos()
+ }
 }
 setInterval(()=>{
- if(me&&!busy&&!document.hidden&&['Ringkasan','Pesanan'].includes(page))refresh(true).catch(()=>notify('Pembaruan pesanan tertunda.'))
+ if(me&&!busy&&!document.hidden&&['Ringkasan','Pesanan','Kasir'].includes(page))refresh(true).catch(()=>notify('Pembaruan pesanan tertunda.'))
 },15000)
 const jump=p=>'<button class="circle jump" data-page="'+p+'" title="Buka '+p+'" aria-label="Buka '+p+'">'+icon('arrow')+'</button>'
 const shortBranch=b=>branches[b].replace('Gerobak ','')
@@ -304,52 +307,5 @@ function stock(showFirst=false){
    })
   }
  }
-}
-function pos(){
- if(branch==='all'||!data.carts[0].opened){
-  view.innerHTML='<p class="panel">'+(branch==='all'?'Pilih gerobak untuk mulai berjualan.':'Buka gerobak melalui menu Stok terlebih dahulu.')+'</p>'
-  return
- }
- view.innerHTML='<div class="cols"><div class="panel"><h3>Tambah produk</h3><label>Menu<select id="category">'+[...new Set(menu.map(r=>r.kind))].map(k=>'<option>'+k+'</option>').join('')+'</select></label><label>Varian<select id="variant"></select></label><button id="plus">+ Tambah</button></div><div class="panel"><h3>Transaksi tunai</h3><div id="lines"></div><label>Uang diterima<input inputmode="numeric" id="cash"></label><p id="change"></p><button id="pay" class="primary">Catat pembayaran</button></div></div>'
- const variants=()=>el('variant').innerHTML=menu.filter(r=>r.kind===el('category').value).map(r=>'<option value="'+r.code+'">'+r.variant+' · '+money(r.price)+'</option>').join('')
- el('category').onchange=variants
- variants()
- let total
- function update(){
-  total=0
-  el('lines').innerHTML=Object.entries(cart).map(([key,n])=>{
-   const r=resolveItem(key)
-   total+=n*r.price
-   return '<div class="line"><span>'+n+' × '+safe(r.kind+' '+r.variant)+'<br>'+money(n*r.price)+'</span><button data-code="'+key+'">−</button></div>'
-  }).join('')+'<h3>Total '+money(total)+'</h3>'
-  for(const btn of view.querySelectorAll('[data-code]'))btn.onclick=()=>{if(!busy){if(!--cart[btn.dataset.code])delete cart[btn.dataset.code];receipt='';update()}}
-  if(total)el('lines').dataset.dirty='1'
-  else delete el('lines').dataset.dirty
-  el('cash').oninput()
- }
- el('cash').oninput=()=>{
-  const value=el('cash').value
-  const ok=total>0&&/^[0-9]{1,12}$/.test(value)&&Number(value)>=total
-  el('pay').disabled=!ok
-  el('change').textContent=ok?'Kembalian '+money(Number(value)-total):'Masukkan nominal tanpa titik.'
- }
- el('plus').onclick=()=>{
-  if(busy)return
-  const key=el('variant').value
-  cart[key]=Math.min(99,(cart[key]||0)+1)
-  receipt=''
-  update()
- }
- el('pay').onclick=()=>run(async()=>{
-  if(!confirm('Pembayaran '+money(total)+' sudah diterima?'))return
-  receipt||=crypto.randomUUID()
-  const result=await api('pos',{items:cart,branch,id:receipt})
-  notify(result.number+' tercatat. '+el('change').textContent)
-  cart={}
-  receipt=''
-  el('cash').value=''
-  update()
- })
- update()
 }
 run(async()=>{try{await boot()}catch(e){if(e.message!=='Masuk kembali untuk melanjutkan.')throw e}})
