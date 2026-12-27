@@ -12,7 +12,7 @@ function smooth(x) {
   const u = limit(x)
   return u*u*(3-2*u)
 }
-const foodFiles={kebab:'kebab-syabab',burger:'burger-abon',bakar:'bandung-panggang',biasa:'biasa-panggang',bulat:'bulat-wijen',lapis:'lapis-racik'}
+const foodFiles={kebab:'kebab-syabab',burger:'burger-abon',bakar:'bandung-panggang',biasa:'biasa-panggang',bulat:'bulat-wijen',lapis:'lapis-racik',lapis:'lapis-racik'}
 // Versioned asset URLs prevent an older Cloudflare/browser 404 from hiding
 // newly uploaded food images after a deployment.
 const asset = id => 'assets/'+(foodFiles[id]||id)+'.webp?v=20261227-2'
