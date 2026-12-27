@@ -55,7 +55,7 @@ document.body.insertAdjacentHTML('beforeend',String.raw`<footer>
       <strong>Sekali gigit, pengen lagi!</strong>
       <p>Pesan dari Gerobak Alphen atau Kuta Padang. Ambil sendiri atau minta diantar.</p>
       <div class="shortcuts" role="group" aria-label="Kontak dan media sosial" data-arrival>
-        <a class="wa" href="https://wa.me/6285358760123" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp Kebab Syabab 0853-5876-0123" title="WhatsApp 0853-5876-0123"><svg class="i" aria-hidden="true"><use href="#i-wa"/></svg><span aria-hidden="true"><b>WhatsApp</b>0853-5876-0123</span></a>
+        <a class="wa" href="https://wa.me/6282247878070" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp Gerobak Alphen 0822-4787-8070" title="WhatsApp Gerobak Alphen"><svg class="i" aria-hidden="true"><use href="#i-wa"/></svg><span aria-hidden="true"><b>Alphen</b>0822-4787-8070</span></a>
         <a class="ig" href="https://www.instagram.com/kebabsyabab1953/" target="_blank" rel="noopener noreferrer" aria-label="Instagram @kebabsyabab1953" title="Instagram @kebabsyabab1953"><svg class="i" aria-hidden="true"><use href="#i-instagram"/></svg><span aria-hidden="true"><b>Instagram</b>@kebabsyabab1953</span></a>
         <a class="tt" href="https://www.tiktok.com/search?q=Kebab%20Syabab%20Meulaboh" target="_blank" rel="noopener noreferrer" aria-label="Cari Kebab Syabab Meulaboh di TikTok" title="Cari di TikTok"><svg class="i" aria-hidden="true"><use href="#i-tiktok"/></svg><span aria-hidden="true"><b>TikTok</b>Cari Kebab Syabab</span></a>
       </div>

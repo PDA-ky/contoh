@@ -1,6 +1,28 @@
 'use strict'
 const money=n=>'Rp'+n.toLocaleString('id-ID')
 const byCode=resolveItem
+const branchWhatsApp={aphen:'6282247878070','kuta-padang':'6285191156592'}
+const cloudflarePages=location.hostname.endsWith('.pages.dev')
+function orderWhatsApp(data,result){
+  const entries=Object.entries(data.items||{})
+  const items=entries.map(([code,qty])=>{
+    const row=byCode(code)
+    return `${qty} × ${row.kind} ${row.variant}\n   Keterangan: ${row.detail||'Sesuai racikan menu'}${row.note?'\n   Catatan: '+row.note:''}`
+  })
+  const localTotal=entries.reduce((sum,[code,qty])=>sum+((byCode(code)?.price||0)*qty),0)
+  const lines=[
+    'Halo Kebab Syabab, saya ingin memesan.',
+    result?.number?'Nomor pesanan: '+result.number:'Pesanan dari website',
+    'Gerobak: '+branches[data.branch],
+    'Nama: '+data.name,
+    'WhatsApp pelanggan: '+data.phone,
+    'Layanan: '+(data.service==='delivery'?'Diantar':'Ambil sendiri'),
+    ...(data.service==='delivery'?['Alamat: '+data.address]:[]),
+    '', 'Daftar pesanan:', ...items,
+    'Total: '+money(result?.total||localTotal)
+  ]
+  return 'https://wa.me/'+branchWhatsApp[data.branch]+'?text='+encodeURIComponent(lines.join('\n'))
+}
 const form=$('#order'), bag=$('#bag'), custom=$('#custom')
 const storage='syabab.order.v2'
 let basket={}, selected='', notification, ticket
@@ -351,10 +373,33 @@ form.onsubmit=async e=>{
   const data=Object.fromEntries(new FormData(form))
   data.branch=selected
   data.items=basket
+  const completeItems=Object.entries(data.items).every(([code,qty])=>{
+    const row=byCode(code)
+    return row&&row.kind&&row.variant&&row.detail&&Number.isInteger(qty)&&qty>0
+  })
+  if(!data.branch||!completeItems){
+    $('#fail').textContent='Lengkapi gerobak dan keterangan setiap produk terlebih dahulu.'
+    return
+  }
   if(data.service==='pickup')data.address=''
   if(data.service==='delivery'&&data.address.trim().length<5){
     $('#fail').textContent='Lengkapi alamat pengantaran.'
     form.elements.address.focus()
+    return
+  }
+  if(cloudflarePages){
+    const target=orderWhatsApp(data)
+    window.open(target,'_blank','noopener,noreferrer')||location.assign(target)
+    $('#bagTitle').textContent='WhatsApp dibuka'
+    $('#success h3').textContent='Siap dikirim'
+    $('#success p').textContent='Pesanan sudah dirangkai lengkap untuk '+branches[data.branch]+'. Tekan Kirim di WhatsApp untuk meneruskannya.'
+    $('#success').hidden=false
+    basket={}
+    form.reset()
+    save()
+    form.hidden=true
+    bagBody.scrollTop=0
+    $('#success button').focus()
     return
   }
   const send=$('#send')
@@ -363,7 +408,10 @@ form.onsubmit=async e=>{
       const row=byCode(code)
       return n+' × '+row.kind+' '+row.variant+(row.detail?' ('+row.detail+')':'')+(row.note?' — '+row.note:'')
     }),$('#summary').textContent,data.note].join('\n')
-    try{await navigator.clipboard.writeText(summary);$('#fail').textContent='Pesanan disalin. Kirim ke gerobak untuk dikonfirmasi.'}catch{window.prompt('Salin pesanan',summary)}
+    const target=orderWhatsApp(data)
+    try{await navigator.clipboard.writeText(summary)}catch{window.prompt('Salin pesanan',summary)}
+    window.open(target,'_blank','noopener,noreferrer')||location.assign(target)
+    $('#fail').textContent='Ringkasan disalin dan WhatsApp gerobak dibuka untuk dikonfirmasi.'
     return
   }
   ticket ||= crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(18)), b=>b.toString(16).padStart(2,'0')).join('')
@@ -382,6 +430,10 @@ form.onsubmit=async e=>{
     $('#success h3').textContent=result.number
     const detail=branches[selected]+' • '+money(result.total)+(data.service==='delivery'?' di luar ongkir':'')
     $('#success p').textContent=detail+(result.preview?'. Pesanan uji tidak disimpan atau dikirim ke gerobak.':'. Simpan nomor pesanan ini. '+(result.local?'Ini uji coba lokal. Pesanan belum diteruskan ke gerobak.':'Tunggu konfirmasi gerobak.'))
+    if(!result.preview){
+      const target=orderWhatsApp(data,result)
+      window.open(target,'_blank','noopener,noreferrer')||location.assign(target)
+    }
     $('#success').hidden=false
     basket={}
     form.reset()
@@ -407,6 +459,10 @@ if(publicPreview){
   $('#send').firstChild.textContent='Coba Pesan '
 }
 if(publicPreview||wifiPreview||['127.0.0.1','localhost'].includes(location.hostname))$('#localNotice').hidden=false
+if(cloudflarePages){
+  $('#localNotice').textContent='Pesanan akan dibuka di WhatsApp gerobak sesuai pilihanmu.'
+  $('#localNotice').hidden=false
+}
 
 const contact=$('#contact-form')
 if(contact){

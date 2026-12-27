@@ -65,7 +65,7 @@ function order(body){
   let total=0
   for(const [code,qty] of Object.entries(items)){
     const row=resolveItem(code)
-    if(!row||!Number.isInteger(qty)||qty<1||qty>99)return
+    if(!row||!row.kind||!row.variant||!row.detail||!Number.isInteger(qty)||qty<1||qty>99)return
     lines.push({product:row.kind,variant:row.variant,recipe:row.detail,note:row.note,price:row.price,qty})
     total+=qty*row.price
   }
