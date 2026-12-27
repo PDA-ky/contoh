@@ -387,21 +387,6 @@ form.onsubmit=async e=>{
     form.elements.address.focus()
     return
   }
-  if(cloudflarePages){
-    const target=orderWhatsApp(data)
-    window.open(target,'_blank','noopener,noreferrer')||location.assign(target)
-    $('#bagTitle').textContent='WhatsApp dibuka'
-    $('#success h3').textContent='Siap dikirim'
-    $('#success p').textContent='Pesanan sudah dirangkai lengkap untuk '+branches[data.branch]+'. Tekan Kirim di WhatsApp untuk meneruskannya.'
-    $('#success').hidden=false
-    basket={}
-    form.reset()
-    save()
-    form.hidden=true
-    bagBody.scrollTop=0
-    $('#success button').focus()
-    return
-  }
   const send=$('#send')
   if(location.protocol==='file:'){
     const summary=[branches[selected],data.name+' • '+data.phone,data.address?'Diantar ke '+data.address:'Ambil sendiri',...Object.entries(basket).map(([code,n])=>{
@@ -425,14 +410,14 @@ form.onsubmit=async e=>{
   try{
     const response=await fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(12000)})
     const result=await response.json()
-    if(!response.ok)throw Error(result.error||'Pesanan belum tersimpan.')
+    if(!response.ok){$('#fail').textContent=result.error||'Pesanan belum tersimpan.';return}
     $('#bagTitle').textContent=result.preview?'Simulasi selesai':'Pesanan tercatat'
     $('#success h3').textContent=result.number
     const detail=branches[selected]+' • '+money(result.total)+(data.service==='delivery'?' di luar ongkir':'')
     $('#success p').textContent=detail+(result.preview?'. Pesanan uji tidak disimpan atau dikirim ke gerobak.':'. Simpan nomor pesanan ini. '+(result.local?'Ini uji coba lokal. Pesanan belum diteruskan ke gerobak.':'Tunggu konfirmasi gerobak.'))
     if(!result.preview){
       const target=orderWhatsApp(data,result)
-      window.open(target,'_blank','noopener,noreferrer')||location.assign(target)
+      location.assign(target)
     }
     $('#success').hidden=false
     basket={}
@@ -459,7 +444,28 @@ if(publicPreview){
   $('#send').firstChild.textContent='Coba Pesan '
 }
 if(publicPreview||wifiPreview||['127.0.0.1','localhost'].includes(location.hostname))$('#localNotice').hidden=false
-if(cloudflarePages){
+if(cloudflarePages||location.hostname.endsWith('kebabsyabab.my.id')){
+  async function showAvailability(){
+    if(document.hidden)return
+    try{
+      const response=await fetch('/api/branches')
+      if(!response.ok)return
+      for(const {branch,opened} of await response.json()){
+        const option=Array.from($('#branch').options).find(o=>o.value===branch)
+        if(!option||!Object.hasOwn(branches,branch))continue
+        const label=branches[branch]+(opened?' · Buka':' · Tutup')
+        option.textContent=label
+        option.disabled=!opened
+        const button=all('#branches button').find(b=>b.dataset.id===branch)
+        if(button){
+          button.querySelector('strong').textContent=label
+          button.disabled=!opened
+        }
+      }
+    }catch{}
+  }
+  showAvailability()
+  setInterval(showAvailability,30000)
   $('#localNotice').textContent='Pesanan akan dibuka di WhatsApp gerobak sesuai pilihanmu.'
   $('#localNotice').hidden=false
 }
