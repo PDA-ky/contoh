@@ -15,7 +15,7 @@ const navToggle=$('.toggle')
 const mobileNav=matchMedia('(max-width:900px)')
 const pageClasses=document.documentElement.classList
 // Land on the menu before the first frame instead of scrolling through the hero.
-if(mobileNav.matches&&journey&&location.hash==='#menu'){
+if(journey&&(location.hash==='#menu'||location.pathname.replace(/\\/+$/,'')==='/menu')){
   pageClasses.add('menu-landing')
   addEventListener('pageshow',()=>requestAnimationFrame(()=>pageClasses.remove('menu-landing')),{once:true})
 }
@@ -123,13 +123,14 @@ let lastTick=0, velocity=0, leavingHero=false
 // handles focus, history, and touch interruption.
 document.addEventListener('click',event=>{
   const link=event.target.closest('#links a,.actions a,.skip')
-  if(!journey||!link||pageClasses.contains('menu-closing')||link.getAttribute('href')!=='#menu'||reduced.matches||event.defaultPrevented||
+  if(!journey||!link||pageClasses.contains('menu-closing')||!['#menu','/menu'].includes(link.getAttribute('href'))||reduced.matches||event.defaultPrevented||
     event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return
   const end=runway()
   if(scrollY>=end)return
   transition=null
   velocity=0
   leavingHero=true
+  if(link.getAttribute('href')==='/menu')history.pushState({menu:true},'', '/menu')
   scrollTo({top:end,behavior:'instant'})
 })
 function onScroll(now){

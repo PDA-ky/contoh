@@ -71,7 +71,7 @@ for(const [id,name] of Object.entries(branches)){
     selected=id
     save()
     if(Object.keys(basket).length)openBag()
-    else{toast(name+' dipilih');location.hash='menu'}
+    else{toast(name+' dipilih');location.assign('/menu')}
   }
   $('#branches').append(button)
 }
@@ -184,7 +184,7 @@ if($('.grid'))for(const d of dishes){
  $('.grid').append(article)
 }
 const more=document.createElement('a')
-more.href=journey?'#menu':'index.html#menu'
+more.href='/menu'
 more.textContent='+ Tambah menu'
 $('#summary').after(more)
 function drawBag(){
