@@ -20,7 +20,49 @@ function reply(data,status=200,cookie){
  return Response.json(data,{status,headers})
 }
 const cookie=(token,seconds)=>'__Host-syabab='+token+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+seconds
-export async function onRequest({request:r,env:{DB},params}){
+
+// Empty Web Push signals carry no customer data. Bind a device to the current login.
+const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
+const vapidCurve={name:'ECDSA',namedCurve:'P-256'}
+async function getPushKey(stmt){
+ const lookup=()=>stmt('SELECT private_key,public_key FROM push_keys WHERE id=1').first()
+ const existing=await lookup()
+ if(existing)return existing
+ const pair=await crypto.subtle.generateKey(vapidCurve,true,['sign','verify'])
+ const secret=JSON.stringify(await crypto.subtle.exportKey('jwk',pair.privateKey))
+ const publicKey=b64(await crypto.subtle.exportKey('raw',pair.publicKey))
+ await stmt('INSERT OR IGNORE INTO push_keys VALUES(1,?,?)',secret,publicKey).run()
+ return lookup()
+}
+function endpointOK(v){
+ if(typeof v!=='string'||v.length>3000)return false
+ try{
+  const u=new URL(v)
+  return !u.username&&!u.password&&!u.hash&&u.protocol==='https:'&&!u.port&&(
+   (u.hostname==='fcm.googleapis.com'&&/^\/(fcm|wp)\//.test(u.pathname))||
+   (u.hostname==='updates.push.services.mozilla.com'&&u.pathname.startsWith('/wpush/'))||
+   u.hostname==='web.push.apple.com'||u.hostname.endsWith('.notify.windows.com'))
+ }catch{return false}
+}
+async function signalOrders(stmt,list,branch,now){
+ const targets=await list(`SELECT p.endpoint FROM push_devices p JOIN sessions s ON p.session=s.token
+  JOIN users u ON s.email=u.email WHERE s.expires>? AND u.initial=0
+  AND u.branch IN (?, 'all','finance') LIMIT 32`,now,branch)
+ if(!targets.length)return
+ const pair=await getPushKey(stmt)
+ const key=await crypto.subtle.importKey('jwk',JSON.parse(pair.private_key),vapidCurve,false,['sign'])
+ const pack=value=>b64(enc.encode(JSON.stringify(value)))
+ await Promise.allSettled(targets.map(async({endpoint})=>{
+  if(!endpointOK(endpoint))return
+  const head=pack({typ:'JWT',alg:'ES256'})+'.'+pack({aud:new URL(endpoint).origin,exp:now+3600,sub:'https://www.kebabsyabab.my.id/kontak'})
+  const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,enc.encode(head))
+  const res=await fetch(endpoint,{method:'POST',redirect:'error',headers:{
+   Authorization:'vapid t='+head+'.'+b64(sig)+', k='+pair.public_key,TTL:'120',Urgency:'high'
+  },body:new Uint8Array(0)})
+  if([404,410].includes(res.status))await stmt('DELETE FROM push_devices WHERE endpoint=?',endpoint).run()
+ }))
+}
+export async function onRequest({request:r,env:{DB},params,waitUntil}){
  try{
  const action=params.action
  const stmt=(sql,...args)=>args.length?DB.prepare(sql).bind(...args):DB.prepare(sql)
@@ -65,8 +107,25 @@ export async function onRequest({request:r,env:{DB},params}){
    await DB.batch([stmt('UPDATE users SET salt=?,digest=?,initial=0 WHERE email=? AND digest=?',salt,await derive(d.next,salt),user.email,user.digest),stmt('DELETE FROM sessions WHERE email=?',user.email)])
    return reply({},200,cookie('',0))
   }
-  if(action==='me')return reply({name:user.name,branch:user.branch,initial:user.initial,materials})
+  if(action==='me'){
+   const latest=user.initial?null:await stmt("SELECT id FROM orders WHERE source='Web' AND (branch=? OR ? IN ('all','finance')) ORDER BY id DESC LIMIT 1",user.branch,user.branch).first()
+   return reply({name:user.name,branch:user.branch,initial:user.initial,materials,lastWeb:latest?.id||0})
+  }
   check(!user.initial,'Ganti kata sandi dahulu.',403)
+ }
+ if(action==='alerts'){
+  check(Number.isSafeInteger(d.after)&&d.after>=0)
+  return reply(await list("SELECT id,branch,state FROM orders WHERE source='Web' AND id>? AND (branch=? OR ? IN ('all','finance')) ORDER BY id LIMIT 50",d.after,user.branch,user.branch))
+ }
+ if(action==='push'){
+  if(d.key)return reply({key:(await getPushKey(stmt)).public_key})
+  check(endpointOK(d.endpoint))
+  if(d.remove)await stmt('DELETE FROM push_devices WHERE session=? AND endpoint=?',token,d.endpoint).run()
+  else{
+   await stmt('DELETE FROM push_devices WHERE session NOT IN (SELECT token FROM sessions WHERE expires>?)',now).run()
+   await stmt('INSERT OR REPLACE INTO push_devices VALUES(?,?)',d.endpoint,token).run()
+  }
+  return reply({ok:true})
  }
  const b=d.branch
  const finance=user?.branch==='finance'
@@ -91,9 +150,10 @@ export async function onRequest({request:r,env:{DB},params}){
   const address=String(d.address||'').trim().slice(0,400)
   check(pos||(name&&/^(?:\+62|62|0)8[0-9]{7,11}$/.test(d.phone)&&['pickup','delivery'].includes(d.service)&&(d.service!=='delivery'||address.length>=5)))
   const ticket=(pos?'pos':'web')+d.id
-  await stmt("INSERT OR IGNORE INTO orders(ticket,branch,source,customer,phone,address,service,items,total,state) SELECT ?,?,?,?,?,?,?,?,?,? FROM carts WHERE branch=? AND opened=1",ticket,b,pos?'Kasir · '+user.name:'Web',name||'Pelanggan',pos?'':d.phone,pos?'':address,pos?'pickup':d.service,JSON.stringify(items),total,pos?'Selesai':'Baru',b).run()
+  const inserted=await stmt("INSERT OR IGNORE INTO orders(ticket,branch,source,customer,phone,address,service,items,total,state) SELECT ?,?,?,?,?,?,?,?,?,? FROM carts WHERE branch=? AND opened=1",ticket,b,pos?'Kasir · '+user.name:'Web',name||'Pelanggan',pos?'':d.phone,pos?'':address,pos?'pickup':d.service,JSON.stringify(items),total,pos?'Selesai':'Baru',b).run()
   const order=await stmt('SELECT id,total FROM orders WHERE ticket=? AND branch=?',ticket,b).first()
   check(order,'Gerobak sedang tutup. Silakan pilih gerobak lain.',409)
+  if(!pos&&inserted.meta?.changes&&waitUntil)waitUntil(signalOrders(stmt,list,b,now).catch(()=>console.warn('Push delivery unavailable')))
   return reply({number:'KS-'+order.id,total:order.total})
  }
  if(action==='data'){
@@ -108,7 +168,7 @@ export async function onRequest({request:r,env:{DB},params}){
       SUM(CASE WHEN state='Selesai' THEN total ELSE 0 END) AS revenue
       FROM orders`+where+' AND created>=? GROUP BY day',b,b,(today-13)*86400-25200),
     list('SELECT id,branch,source,total,state,created FROM orders'+where+' ORDER BY id DESC LIMIT 4',b,b),
-    stmt("SELECT COUNT(*) AS n FROM orders"+where+" AND state IN ('Baru','Diproses')",b,b).first(),
+    stmt("SELECT COUNT(*) AS n FROM orders"+where+" AND state IN ('Baru','Diterima','Diproses')",b,b).first(),
     list(`SELECT u.name,a.branch FROM attendance a JOIN users u ON u.email=a.email
       WHERE (a.branch=? OR ?='all') AND (?=1 OR a.email=?) AND departed IS NULL ORDER BY a.arrived`,b,b,+boss,user.email)
    ])
@@ -116,16 +176,17 @@ export async function onRequest({request:r,env:{DB},params}){
   }
   const [carts,orders,reports,shifts]=await Promise.all([
    list('SELECT * FROM carts'+where,b,b),
-   list('SELECT id,branch,source,'+(finance?"'' AS customer,'' AS phone,'' AS address":"customer,phone,address")+',service,items,total,state,created FROM orders'+where+" ORDER BY (state IN ('Baru','Diproses')) DESC,id DESC LIMIT 150",b,b),
+   list('SELECT id,branch,source,'+(finance?"'' AS customer,'' AS phone,'' AS address":"customer,phone,address")+',service,items,total,state,created FROM orders'+where+" ORDER BY (state IN ('Baru','Diterima','Diproses')) DESC,id DESC LIMIT 150",b,b),
    list('SELECT * FROM reports'+where+' ORDER BY id DESC LIMIT 40',b,b),
    list("SELECT a.*,u.name FROM attendance a JOIN users u ON u.email=a.email WHERE (a.branch=? OR ?='all') AND (?=1 OR a.email=?) ORDER BY departed IS NULL DESC,a.id DESC LIMIT 100",b,b,+boss,user.email)
   ])
   return reply({carts,orders,reports,shifts,email:user.email})
  }
  if(action==='status'){
-  check(['Diproses','Selesai','Batal'].includes(d.state))
-  const result=await stmt("UPDATE orders SET state=? WHERE id=? AND branch=? AND state IN ('Baru','Diproses') AND state=?",d.state,d.id,b,d.before).run()
-  check(result.meta.changes,'Pesanan sudah berubah.')
+  const next={Baru:'Diterima',Diterima:'Diproses',Diproses:'Selesai'}
+  check(Object.hasOwn(next,d.before)&&(d.state==='Batal'||next[d.before]===d.state),'Urutan status tidak sesuai.')
+  const result=await stmt("UPDATE orders SET state=? WHERE id=? AND branch=? AND state IN ('Baru','Diterima','Diproses') AND state=?",d.state,d.id,b,d.before).run()
+  check(result.meta.changes,'Pesanan sudah berubah.',409)
  }else if(action==='shift'){
   if(d.start)await stmt('INSERT OR IGNORE INTO attendance(email,branch) VALUES(?,?)',user.email,b).run()
   else await stmt('UPDATE attendance SET departed=? WHERE email=? AND branch=? AND departed IS NULL',now,user.email,b).run()
@@ -139,7 +200,12 @@ export async function onRequest({request:r,env:{DB},params}){
    if(d.kind==='Buka'&&group!=='Pemeriksaan')check(/^\d{1,6}$/.test(v))
    return [key,v]
   }))
-  await DB.batch([stmt('INSERT INTO reports(branch,author,kind,stock) VALUES(?,?,?,?)',b,user.name,d.kind,JSON.stringify(values)),stmt('UPDATE carts SET opened=? WHERE branch=?',+(d.kind==='Buka'),b)])
+  const open=+(d.kind==='Buka')
+  const [report]=await DB.batch([
+   stmt('INSERT INTO reports(branch,author,kind,stock) SELECT branch,?,?,? FROM carts WHERE branch=? AND opened<>?',user.name,d.kind,JSON.stringify(values),b,open),
+   stmt('UPDATE carts SET opened=? WHERE branch=? AND opened<>?',open,b,open)
+  ])
+  check(report.meta.changes,'Status gerobak sudah berubah. Periksa Ringkasan.',409)
  }else check(false,'Tidak ditemukan.',404)
  return reply({ok:true})
  }catch(e){return reply({error:e.status?e.message:'Permintaan gagal. Silakan coba lagi.'},e.status||500)}

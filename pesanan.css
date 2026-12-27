@@ -1,0 +1,100 @@
+#team #install{font-size:14px;border-radius:30px;border-color:transparent;padding-inline:17px}
+#team #incoming{position:fixed;bottom:30px;right:4vw;border-radius:24px;background:#103c30;color:white;box-shadow:0 9px 32px #112c2630;z-index:6;border:0;padding:16px 22px;animation:rise .35s var(--ease) backwards}
+#sheet{scroll-margin-top:110px}
+.outlet-row,.queue-toolbar,.branch-list,.alert-tools,#queue-tabs,.ticket-actions,.client,.meal{display:flex;align-items:center;gap:9px}
+.outlet-row,.queue-toolbar{justify-content:space-between}
+.outlet-row{padding:10px 0}
+.outlet-row>span{display:grid;gap:2px}
+.outlet-row b{font-weight:560}
+#team .outlet-row button{padding:8px 17px;font-size:14px;border-radius:40px}
+#team .stop-shift,#team .ticket-actions button:first-child{color:#a33122;background:#fff1ec;border:1px solid #ffe1d6}
+#team .stop-shift:hover,#team .ticket-actions button:first-child:hover{background:#ffdfd3}
+#team .Diterima:before{background:#8161d5}
+.queue-toolbar,.branch-list,.alert-tools{flex-wrap:wrap}
+.queue-toolbar{margin:0 0 18px}
+.queue-toolbar .branch-list{gap:7px}
+#team .branch-list .tag{font-size:13px;padding:9px 13px}
+#team .alert-tools button{font-size:14px;border-radius:40px;border:0;padding-inline:16px}
+#team .alert-tools [aria-pressed=true]{color:var(--deep);box-shadow:0 0 0 1px #9ccebd}
+#sync{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:7px;margin-right:6px}
+#sync:before{content:'';height:8px;width:8px;background:#09965b;border-radius:50%;animation:signal 2.6s ease infinite}
+#sync.offline:before{background:#bd5515;animation:none}
+@keyframes signal{50%{box-shadow:0 0 0 5px #0fa35e1f}}
+#queue-tabs{padding:5px;overflow-x:auto;scrollbar-width:none;border-radius:40px;background:white;gap:4px;width:max-content;max-width:100%}
+#team #queue-tabs button{font-size:14px;flex:none;border:0;white-space:nowrap;border-radius:30px;padding:9px 15px}
+#team #queue-tabs button:hover{background:#edf6f2}
+#team #queue-tabs [aria-pressed=true]{background:var(--green);color:white}
+#queue-tabs span{font-size:12px;display:grid;place-items:center;min-width:24px;height:24px;border-radius:20px;padding-inline:5px;background:var(--soft);font-weight:600}
+#queue-tabs [aria-pressed=true] span{background:#ffffff30}
+#queue{display:grid;margin-top:20px;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:var(--gap);align-items:start}
+#queue .empty{grid-column:1/-1;margin:0;align-items:center;justify-content:center;min-height:310px;background:radial-gradient(ellipse at top,#e8f7f0,transparent 62%),white}
+#queue .empty svg{padding:15px;background:white;border-radius:25px;width:76px;height:76px;box-shadow:0 10px 40px #00635212;margin-bottom:22px}
+#queue .empty b{font-weight:580;font-size:21px;letter-spacing:-.035em}
+.ticket{background:white;border-radius:26px;padding:20px;min-width:0;overflow-wrap:anywhere;animation:rise .39s var(--ease) calc(var(--index)*38ms) backwards}
+.ticket.Baru{box-shadow:inset 0 0 0 1.5px #b0d5ff}
+.ticket .row{gap:5px}
+#team .ticket h3{font-size:21px!important;gap:6px}
+#team .ticket h3 small{font-weight:500}
+#team .ticket>small{font-size:13px}
+.ticket .state{border-radius:30px;font-size:13px;font-weight:590;background:#f1f3f2;padding:6px 11px}
+.ticket .Baru{background:#e9f4ff;color:#184d99}
+.ticket .Diterima{background:#f3edff;color:#563397}
+.ticket .Diproses{background:#fff0c8;color:#865306}
+.ticket .Selesai{background:#e2f6ec;color:var(--deep)}
+.client{margin-top:15px;border-radius:16px;background:var(--soft);padding:12px 14px;gap:3px 10px;flex-wrap:wrap;font-size:14px}
+.client b{font-size:16px;font-weight:590}
+.client span{margin-left:auto;color:var(--muted)}
+#team .client a{min-height:0;width:100%;padding:5px 0;background:none;border:none;color:var(--deep);font-weight:570}
+.meal{padding:16px 0;align-items:start;gap:10px}
+.meal+.meal{border-top:1px solid #e8ecea}
+.meal img{width:48px;height:48px;object-fit:contain;padding:4px;border-radius:14px;background:#fff1ce}
+.meal>div{min-width:0;flex:1}
+.meal b{font-size:15px;font-weight:590}
+#team .meal small{display:block;margin-top:3px;font-size:13px}
+.ticket .note{font-size:14px;color:#a9391b;margin-top:4px}
+.ticket-total{padding-top:13px;border-top:1px dashed #d8e0da;font-size:14px}
+.ticket-total b{font-weight:590;letter-spacing:-.03em;font-size:22px}
+.ticket-actions{margin-top:14px}
+#team .ticket-actions button{border-radius:30px;min-height:48px}
+#team .ticket-actions .primary{flex:1}
+#team .ticket-actions button:first-child{padding-inline:23px}
+@media(max-width:810px){
+ #team #incoming{bottom:calc(100px + env(safe-area-inset-bottom));left:5%;right:auto;width:90%;padding:14px 8px;font-size:14px}
+ #sheet{scroll-margin-top:15px}
+ #team .bar:has(#install:not([hidden])) .tools{justify-content:start}
+ #team .bar:has(#install:not([hidden])) #install{order:2}
+ .queue-toolbar{gap:14px}
+ .alert-tools{gap:8px}
+ #team .alert-tools button{padding-inline:12px;font-size:13px}
+ #sync{order:3}
+ #team #queue-tabs button{font-size:13px;padding:8px 11px}
+ #queue{margin-top:14px}
+}
+@media(max-width:540px){
+ .queue-toolbar{margin-bottom:12px}
+ .branch-list{width:100%}
+ #team .branch-list .tag{font-size:12px;padding:7px 9px}
+ #team .alert-tools button{padding-inline:10px}
+ #sync{font-size:12px;margin:0}
+ .ticket{padding:16px;border-radius:22px}
+ .meal img{width:42px;height:42px}
+ .meal b{font-size:14px}
+ #team .ticket h3{font-size:19px!important}
+ #team .ticket .state{font-size:12px}
+}
+
+#notice{pointer-events:none}
+#team #incoming{bottom:auto;top:max(10px,env(safe-area-inset-top));right:50%;translate:50% 0}
+@media(max-width:810px){
+ #team #incoming{left:auto}
+ #team .shell:has(#queue) .bar .tools{width:auto}
+ #team .shell:has(#queue) .bar{margin:13px 0;gap:5px}
+ #team .shell:has(#queue) #filter{font-size:14px}
+ #queue-tabs{display:grid;width:100%;grid-template-columns:repeat(3,1fr);border-radius:21px}
+ #team #queue-tabs button{padding:7px 2px;gap:5px;min-height:42px}
+}
+@media(max-width:365px){
+ #team .shell:has(#queue) #filter{padding-left:10px;padding-right:24px}
+ .shell:has(#queue) .choose svg:first-child{display:none}
+ #team #queue-tabs button{font-size:12px;gap:3px}
+}

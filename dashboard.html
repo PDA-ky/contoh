@@ -6,6 +6,9 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#ffca17">
 <meta http-equiv="Content-Security-Policy" content="form-action 'none'; connect-src 'self'; base-uri 'none'">
+<link rel="manifest" href="/team.webmanifest">
+<link rel="apple-touch-icon" href="/assets/team-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Masuk Dashboard | Kebab Syabab</title>
 <link rel="icon" href="/assets/icon.webp">
 <link rel="stylesheet" href="/stage.css">
@@ -71,6 +74,7 @@ button:focus-visible{outline:3px solid #004998;outline-offset:3px}
 @media(prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition:none!important}}
 </style>
 <link rel="stylesheet" href="/team.css?v=3">
+<link rel="stylesheet" href="/pesanan.css?v=1">
 <link rel="stylesheet" href="/kasir.css?v=1">
 </head>
 <body>
@@ -133,15 +137,18 @@ eye.onclick=()=>{
    <h2 id="heading"></h2>
    <div class="tools">
     <div class="choose"><select aria-label="Filter gerobak" id="filter"></select></div>
+    <button id="install" hidden>Instal aplikasi</button>
     <button class="primary" id="quick" data-page="Kasir"></button>
    </div>
   </div>
   <div id="rail" role="group" aria-label="Pintasan"></div>
   <div id="view"></div>
+  <button id="incoming" hidden data-page="Pesanan" aria-live="polite"></button>
  </div>
 </div></div>
 <div role="status" id="notice" hidden></div>
 <script src="/menu.js"></script>
 <script src="/kasir.js?v=1"></script>
-<script src="/team.js?v=3"></script>
+<script src="/pesanan.js?v=1"></script>
+<script src="/team.js?v=4"></script>
 </body></html>
