@@ -15,9 +15,9 @@ const navToggle=$('.toggle')
 const mobileNav=matchMedia('(max-width:900px)')
 const pageClasses=document.documentElement.classList
 // Land on the menu before the first frame instead of scrolling through the hero.
-if(journey&&(location.hash==='#menu'||location.pathname.replace(/\\/+$/,'')==='/menu')){
+if(journey&&(location.hash==='#menu'||location.pathname==='/menu'||location.pathname==='/menu/')){
   pageClasses.add('menu-landing')
-  addEventListener('pageshow',()=>requestAnimationFrame(()=>pageClasses.remove('menu-landing')),{once:true})
+  addEventListener('pageshow',()=>requestAnimationFrame(()=>{if(location.pathname==='/menu'||location.pathname==='/menu/')$('#menu').scrollIntoView({block:'start',behavior:'instant'});pageClasses.remove('menu-landing')}),{once:true})
 }
 const links=all('#links a')
 const pageIndex=links.findIndex(a=>!a.hash&&a.pathname===location.pathname)
