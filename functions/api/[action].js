@@ -98,6 +98,22 @@ export async function onRequest({request:r,env:{DB},params}){
  }
  if(action==='data'){
   const where=" WHERE (branch=? OR ?='all')"
+  if(d.summary){
+   // Group by the order's local date in Meulaboh (UTC+7).
+   const today=Math.floor((now+25200)/86400)
+   const [carts,daily,recent,active,shifts]=await Promise.all([
+    list('SELECT * FROM carts'+where+' ORDER BY branch',b,b),
+    list(`SELECT CAST((created+25200)/86400 AS INTEGER) AS day,
+      COUNT(*) AS orders, SUM(state='Selesai') AS done,
+      SUM(CASE WHEN state='Selesai' THEN total ELSE 0 END) AS revenue
+      FROM orders`+where+' AND created>=? GROUP BY day',b,b,(today-13)*86400-25200),
+    list('SELECT id,branch,source,total,state,created FROM orders'+where+' ORDER BY id DESC LIMIT 4',b,b),
+    stmt("SELECT COUNT(*) AS n FROM orders"+where+" AND state IN ('Baru','Diproses')",b,b).first(),
+    list(`SELECT u.name,a.branch FROM attendance a JOIN users u ON u.email=a.email
+      WHERE (a.branch=? OR ?='all') AND (?=1 OR a.email=?) AND departed IS NULL ORDER BY a.arrived`,b,b,+boss,user.email)
+   ])
+   return reply({today,carts,daily,recent,active:active.n,shifts})
+  }
   const [carts,orders,reports,shifts]=await Promise.all([
    list('SELECT * FROM carts'+where,b,b),
    list('SELECT id,branch,source,'+(finance?"'' AS customer,'' AS phone,'' AS address":"customer,phone,address")+',service,items,total,state,created FROM orders'+where+" ORDER BY (state IN ('Baru','Diproses')) DESC,id DESC LIMIT 150",b,b),

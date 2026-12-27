@@ -70,7 +70,7 @@ button:focus-visible{outline:3px solid #004998;outline-offset:3px}
 }
 @media(prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition:none!important}}
 </style>
-<link rel="stylesheet" href="/team.css">
+<link rel="stylesheet" href="/team.css?v=2">
 </head>
 <body>
 <main>
@@ -117,13 +117,29 @@ eye.onclick=()=>{
 }
 </script>
 <div id="team" hidden>
-<header><img src="/assets/logo.webp" alt="Kebab Syabab"><b id="person"></b><button id="out">Keluar</button></header>
-<div class="shell">
-<div class="bar"><h2 id="heading"></h2><select aria-label="Filter gerobak" id="filter"></select></div>
-<nav></nav>
-<div id="view"></div>
+<div class="frame">
+ <header>
+  <div class="identity"><img src="/assets/icon.webp" alt="">Kebab Syabab</div>
+  <nav aria-label="Menu tim"></nav>
+  <div class="tools">
+   <button class="circle" id="bell" data-page="Pesanan" title="Pesanan aktif" aria-label="Pesanan aktif"></button>
+   <button id="person" data-page="Akun"></button>
+   <button class="circle" id="out" title="Keluar" aria-label="Keluar"></button>
+  </div>
+ </header>
+ <div class="shell">
+  <div class="bar">
+   <h2 id="heading"></h2>
+   <div class="tools">
+    <div class="choose"><select aria-label="Filter gerobak" id="filter"></select></div>
+    <button class="primary" id="quick" data-page="Kasir"></button>
+   </div>
+  </div>
+  <div id="rail" role="group" aria-label="Pintasan"></div>
+  <div id="view"></div>
+ </div>
 </div></div>
 <div role="status" id="notice" hidden></div>
 <script src="/menu.js"></script>
-<script src="/team.js"></script>
+<script src="/team.js?v=2"></script>
 </body></html>
