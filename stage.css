@@ -1,0 +1,55 @@
+@font-face{font-family:Outfit;src:url(assets/outfit.woff2);font-weight:100 900;font-display:swap}
+@font-face{font-family:Anton;src:url(assets/anton.woff2);font-display:swap}
+@font-face{font-family:Caveat;src:url(assets/caveat.woff2);font-weight:700;font-display:swap}
+:root{--ink:#32170f;--red:#c71e14;--paper:#fff8e8}
+[hidden]{display:none!important}
+.sun,.wash{background:radial-gradient(ellipse at 68% 45%,var(--shine),var(--gold) 56%,var(--edge) 108%)}
+.sun{isolation:isolate;position:relative;overflow:hidden;--shine:#ffe573;--gold:#ffca17;--edge:#ffb506}
+.wash,.sun:before,.sun:after{position:absolute;inset:0;z-index:-2;pointer-events:none}
+.sun:before,.sun:after{content:"";z-index:-1}
+.sun:before{background:radial-gradient(#9c470950 1.25px,transparent 1.55px) 0 0/7px 7px;mask-image:radial-gradient(ellipse 31% 45% at 101% 88%,black,transparent),radial-gradient(ellipse 26% 45% at -3% 5%,#0009,transparent)}
+.sun:after{background:url(assets/grain.svg);opacity:.13;mix-blend-mode:multiply}
+.stage{position:relative;aspect-ratio:1;isolation:isolate;pointer-events:none;user-select:none}
+.set,.dish,.accents,.ground,.ingredient{position:absolute;display:block}
+.set,.accents,.dish{inset:0;width:100%;height:100%}
+.dish,.ingredient{object-fit:contain}
+.dish{filter:drop-shadow(2px 18px 11px #90330940);z-index:2}
+.ingredient{left:50%;top:50%;aspect-ratio:1;filter:drop-shadow(1px 10px 6px #88350e3b)}
+.item1,.item3{z-index:3}
+.item2{filter:blur(1px) drop-shadow(0 8px 6px #73370940)}
+.ground{width:100%;height:9%;left:0;top:92%;background:radial-gradient(closest-side,#90320769,transparent 76%);filter:blur(7px)}
+.accents{z-index:4}
+.trails{position:absolute;inset:0;z-index:-1;stroke-dasharray:1 1}
+.spark{transform-box:fill-box;transform-origin:center}
+/* Independent translate leaves the scroll-controlled transform intact. */
+@keyframes float-side{
+  0%,100%{translate:calc(-1 * var(--sway)) calc(-1 * var(--lift))}
+  50%{translate:var(--sway) var(--lift)}
+}
+@keyframes glint{
+  0%,100%{transform:rotate(-12deg) scale(.55);opacity:.55}
+  50%{transform:rotate(18deg) scale(1.15);opacity:1}
+}
+@keyframes hover-dish{
+  0%,100%{translate:0 -2.5%}
+  50%{translate:0 1.15%}
+}
+@keyframes hover-shadow{
+  0%,100%{scale:.84 .81}
+  50%{scale:1.05 1.04}
+}
+@media(prefers-reduced-motion:no-preference){
+  .poster .dish,.poster .ground{animation:hover-dish 5.4s ease-in-out -1.35s infinite}
+  .poster .ground{animation-name:hover-shadow}
+  .ingredient{animation:float-side var(--period) ease-in-out var(--delay) infinite}
+  .item1{--lift:15%;--sway:5%;--period:3.75s;--delay:-.6s}
+  .item2{--lift:19%;--sway:-5%;--period:5s;--delay:-3.3s}
+  .item3{--lift:12%;--sway:-3%;--period:3s;--delay:-1.7s}
+  .item4{--lift:24%;--sway:6%;--period:2.5s;--delay:-.9s}
+  .spark{animation:glint 3s ease-in-out infinite}
+  .spark:nth-child(3){animation-delay:-.9s}
+  .spark:nth-child(4){animation-delay:-1.8s}
+  .stage.resting :is(.ingredient,.spark,.dish,.ground),
+  body:has(dialog[open]) .stage :is(.ingredient,.spark,.dish,.ground){animation-play-state:paused}
+}
+.brand-logo{filter:drop-shadow(1px 1px 0 var(--paper)) drop-shadow(-1px -1px 0 var(--paper)) drop-shadow(-1px 1px 0 var(--paper)) drop-shadow(1px -1px 0 var(--paper))}

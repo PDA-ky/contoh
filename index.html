@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>@media(prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}</style>
+<meta name="theme-color" content="#ffca17">
+<title>Kebab Syabab Reborn (1953) — Sekali Gigit, Pengen Lagi!</title>
+<meta name="description" content="Pilih menu Kebab Syabab dan pesan untuk diantar atau diambil di Gerobak Alphen atau Kuta Padang.">
+<link rel="icon" href="assets/icon.webp">
+<link rel="preload" as="font" type="font/woff2" href="assets/anton.woff2" crossorigin>
+<link rel="preload" as="image" href="assets/kebab-syabab.webp">
+<link rel="stylesheet" href="stage.css">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="racik.css">
+<script defer src="stage.js"></script>
+<script defer src="menu.js"></script>
+<script defer src="site.js"></script>
+<script defer src="motion.js"></script>
+<script defer src="racik.js"></script>
+<script defer blocking="render" src="app.js"></script>
+</head>
+<body id="beranda">
+<main>
+<div class="journey">
+<div class="poster sun">
+<div class="wash" hidden></div>
+<div class="nav-space" aria-hidden="true"></div>
+<section class="hero wrap" aria-label="Menu Kebab Syabab">
+<div class="copy">
+<h1>Sekali gigit,<br><em>pengen lagi!
+<svg class="stroke" viewBox="0 0 460 34" aria-hidden="true"><path fill="currentColor" d="M2 23Q148 -9 449 10L423 13 456 15Q243 10 75 31L94 25 7 34 24 28 0 30Z"/></svg></em></h1>
+<p>Dari kebab gurih sampai roti manis. Racik sendiri, lalu pilih antar atau ambil di gerobak.</p>
+<div class="actions">
+<a class="btn red" href="#menu">Pesan Sekarang <svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+<span id="hero-price">Mulai <strong>Rp12.000</strong></span>
+</div>
+</div>
+<div class="showcase">
+<div class="stage" aria-hidden="true"></div>
+<div class="caption"><svg viewBox="0 0 115 78" aria-hidden="true"><path d="M110 69C80 76 53 60 65 42C80 18 102 71 54 57Q25 49 11 8M6 32L10 6L34 17"/></svg><span>Kebab</span></div>
+</div>
+</section>
+<div class="shelf">
+<svg viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M0 30C308 -36 505 71 794 24S1217 54 1440 12V60H0Z"/></svg>
+<div class="wrap rail" role="group" aria-label="Pilih tampilan makanan">
+<button class="round prev" aria-label="Makanan sebelumnya"><svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+<div class="tabs"></div>
+<button class="round next" aria-label="Makanan berikutnya"><svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+</div>
+</div>
+</div>
+</div>
+<section class="block wrap" id="menu">
+<h2>Racik <em>sendiri</em></h2>
+<p id="prices">Pilih menu, lalu ketuk atau seret bahan untuk menyusun racikanmu.</p>
+<div class="grid"></div>
+<small>Gambar merupakan ilustrasi produk.</small>
+</section>
+<section id="lokasi" class="block">
+<svg class="wave" aria-hidden="true" viewBox="0 0 1440 64" preserveAspectRatio="none"><path d="M0 26Q180 -15 360 26T720 26T1080 26T1440 26V64H0Z"/></svg>
+<div class="wrap">
+<h2>Pilih <em>gerobak</em></h2>
+<p>Pilih gerobak yang akan menyiapkan pesananmu.</p>
+<div id="branches"></div>
+<a class="address-link" href="tentang.html#gerobak"><svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>Lihat alamat dan tim gerobak</a>
+</div>
+</section>
+</main>
+</body>
+</html>

@@ -1,0 +1,299 @@
+/* Racik Sendiri */
+#custom{
+ --pad:clamp(20px,2.2vw,34px);width:min(95%,1030px);height:min(92dvh,730px);
+ max-width:100%;max-height:100dvh;padding:0;border-radius:32px;overflow:hidden;
+ box-shadow:0 24px 80px #32140647;background:var(--paper);overscroll-behavior:contain
+}
+#custom[open]{display:grid;grid-template-columns:44% 56%;grid-template-rows:auto minmax(0,1fr) auto}
+.mix-head,.mix-dock,.mix-tools,.mix-tools button,.mix-caption,.auto-butter{display:flex;align-items:center;justify-content:space-between}
+.mix-head{grid-column:2;position:relative;padding:20px var(--pad) 14px;gap:8px}
+.mix-head h2{font-size:clamp(30px,3.2vw,48px);margin:0;line-height:1.18}
+.mix-head .close{position:static;background:#f5e8ce;flex:none}
+.mix-head .close:hover{background:var(--ink)}
+.mix-preview{
+ grid-area:1/1/4/2;position:relative;isolation:isolate;overflow:hidden;
+ background:radial-gradient(circle at 50% 45%,#fff8c2,var(--sunlight) 42%,var(--flavour) 83%);
+ display:grid;grid-template-rows:auto minmax(0,1fr) auto
+}
+.mix-preview:before,.mix-preview:after{content:'';inset:0;position:absolute;z-index:-1;pointer-events:none}
+.mix-preview:before{background:radial-gradient(#7c251154 1.45px,transparent 1.6px) 0 0/8px 8px;mask-image:radial-gradient(ellipse 46% 39% at left top,#000,transparent),radial-gradient(ellipse 48% 42% at right bottom,#000,transparent)}
+.mix-preview:after{background:url(assets/grain.svg);mix-blend-mode:multiply;opacity:.12}
+.mix-tools{padding:20px;gap:8px}
+.mix-tools button{background:#fff9eac9;padding:0 16px;min-height:44px;gap:7px;font-size:14px;font-weight:700;border-radius:28px;transition:background-color .23s,transform .23s}
+.mix-tools button:active{transform:scale(.95)}
+.mix-tools button:hover,.mix-tools button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+#assembly{min-height:0;display:grid;place-items:center;position:relative;container-type:size;isolation:isolate}
+#assembly:before{content:'';position:absolute;width:90%;max-width:90cqh;aspect-ratio:1;border-radius:50%;border:2px dashed #954b182e;transition:background .24s,border-color .24s,scale .24s}
+#assembly.ready:before{background:#fff9e437;scale:1.06;border-color:#803814}
+#assembly .cook-scene{position:absolute;width:min(100cqh,99cqw);aspect-ratio:1;pointer-events:none;z-index:2}
+#assembly .mix-rays{z-index:3}
+.stacked{position:relative;height:min(86cqh,97cqw);aspect-ratio:1;pointer-events:none}
+.food-layer{position:absolute;translate:-50% -50%;transition:top .48s cubic-bezier(.2,.78,.24,1.09),left .46s,rotate .46s;filter:drop-shadow(0 6px 4px #63310b33)}
+.food-layer.drizzle{filter:none}
+.sauce-art{display:block;width:100%;overflow:visible}
+.ribbon{filter:drop-shadow(0 2px 1.5px #6b2c1047)}
+.squeeze{filter:drop-shadow(2px 5px 3px #64200938)}
+.stacked.pouring .food-layer{top:var(--pour-y)!important;left:50%!important;rotate:0deg!important}
+.stacked .lid{transition-property:top,left,rotate,opacity,transform;transition-duration:.47s,.4s,.4s,.25s,.45s}
+.stacked.pouring .lid{opacity:0;transform:translateY(-50%) rotate(10deg)}
+.stacked .dispensing{z-index:20!important}
+.stacked .waiting{visibility:hidden}
+#variants .sauce-options{position:relative}
+#variants .sauce-options legend{height:44px;line-height:44px;margin:0}
+#repour{position:absolute;right:0;top:-44px;color:#a41d0e;font-size:14px;display:flex;align-items:center;gap:4px;font-weight:700;min-height:44px}
+#repour:hover{text-decoration:underline;text-underline-offset:3px}
+#repour:active .i{transform:scale(.88)}
+@media(prefers-reduced-motion:reduce){#repour{display:none}}
+.cutout{display:block;background-repeat:no-repeat;width:100%;flex:none}
+.food-layer .art-cincang{scale:.96 .76}
+.mix-plate{position:absolute;left:24%;bottom:6%;width:52%;height:8%;background:radial-gradient(closest-side,#8d380c60,transparent)}
+.mix-caption{flex-direction:column;justify-content:center;text-align:center;padding:18px 12px 28px;gap:4px;font-weight:650;font-size:15px}
+#mix-name{font:700 clamp(24px,2.3vw,34px)/1.1 Caveat;rotate:-3deg}
+#variants{position:relative;max-height:none;overflow:auto;padding:4px var(--pad) 18px;scroll-padding:8px;overscroll-behavior:contain;scrollbar-color:#dfa94863 transparent;scrollbar-width:thin}
+#variants:focus-visible{outline-offset:-4px}
+#variants fieldset{margin:0 0 16px}
+#variants fieldset:last-child{margin-bottom:0}
+#variants legend{font-size:17px;font-weight:760;margin-bottom:7px;padding:0}
+.option-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.option-grid:has(>:last-child:nth-child(2)),#flavors .option-grid:has(>:last-child:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
+.option-grid :is(label,button){
+ position:relative;display:flex;align-items:center;justify-content:center;min-height:48px;gap:7px;
+ border:1.5px solid #ead9bc;border-radius:16px;background:#fffdf8;cursor:pointer;margin:0;user-select:none;
+ font-size:14px;font-weight:680;padding:9px 8px;line-height:1.16;text-align:center;
+ transition:background .18s,transform .23s,border-color .18s,box-shadow .18s;
+}
+.option-grid :is(label,button):has(.cutout){min-height:76px;flex-direction:column;gap:5px;padding:8px 3px}
+.option-grid input,.mix-live{position:absolute;width:1px;height:1px;opacity:0;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+.option-grid label:has(:focus-visible){outline:3px solid #1644cb;outline-offset:2px}
+.option-grid :is(label:has(:checked),[aria-pressed=true]){border-color:#b32610;background:#ffedba;box-shadow:inset 0 0 0 .75px #b32610}
+.option-grid :is(label:has(:checked),[aria-pressed=true]):after{
+ content:'';position:absolute;right:4px;top:4px;width:16px;height:16px;border-radius:100%;
+ background:#bc2313 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 8 3 3 5-6' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100%
+}
+.option-grid .cutout{width:min(62px,61%);touch-action:none;cursor:grab;transition:transform .32s cubic-bezier(.22,.72,.26,1.35)}
+.pair-part{display:grid;place-items:center;width:62px;max-width:65%;aspect-ratio:1.78;touch-action:none;cursor:grab}
+.pair-part .cutout{grid-area:1/1;width:85%}
+.pair-part .cutout:first-child{translate:-16% -13%}
+.pair-part .cutout:last-child{translate:16% 13%}
+.mix-ghost .pair-part{max-width:none;width:100%}
+.option-grid small{display:block;color:#714021;font:550 12px/1.25 Outfit;margin-top:3px}
+.mix-hint,.auto-butter{font-size:14px;color:#674324;line-height:1.35;margin:0 0 14px}
+.auto-butter{justify-content:flex-start;font-weight:650;gap:8px}
+.auto-butter .cutout{width:42px}
+.mix-dock{grid-column:2;padding:16px var(--pad) 20px;gap:16px;box-shadow:0 -8px 24px #6d330710;border-top:1px solid #ebd9bb;z-index:1}
+#custom #units,#custom #add{margin:0}
+#custom .qty{gap:6px;min-width:118px;font-size:16px}
+#custom .qty span{min-width:21px;text-align:center}
+#custom #add{font-size:17px;padding-inline:10px;white-space:nowrap}
+#custom #units button:not(:disabled){color:var(--ink)}
+.mix-ghost{position:absolute;z-index:12;top:0;left:0;pointer-events:none;width:108px;filter:drop-shadow(0 8px 6px #511c1544)}
+.item .mix-edit{display:block;min-height:44px;background:transparent;color:#ab2010;font-size:14px;text-decoration:underline;text-underline-offset:3px}
+.item strong{min-width:0;overflow-wrap:anywhere}
+@media(hover:hover){
+ .option-grid :is(label,button):hover{border-color:#b62c15}
+ .option-grid :is(label,button):hover .cutout{transform:translateY(-2px) scale(1.08)}
+}
+@media(max-width:740px) and (orientation:portrait), (max-width:540px){
+ #custom{width:100%;height:96dvh;margin:auto auto 0;border-radius:26px 26px 0 0;--pad:16px}
+ #custom[open]{grid-template-columns:100%;grid-template-rows:auto clamp(155px,30dvh,280px) minmax(0,1fr) auto}
+ .mix-head{grid-column:1;background:var(--flavour);padding:9px var(--pad) 3px}
+ .mix-head h2{font-size:clamp(25px,7.5vw,32px)}
+ .mix-head .close{background:#fff9eabd}
+ .mix-preview{grid-area:2/1;display:block;border-radius:0 0 24px 24px;background:radial-gradient(ellipse 53% 50% at 50% 54%,#fff2b1,var(--sunlight) 62%,var(--flavour))}
+ #assembly{height:100%}
+ .mix-tools{position:absolute;inset:0 0 auto;z-index:3;pointer-events:none;padding:2px 10px}
+ .mix-tools button{pointer-events:auto;font-size:12px;background:transparent;flex-direction:column;justify-content:center;gap:2px;padding:4px 6px;min-width:50px;border-radius:14px}
+ .mix-tools .i{width:21px;height:21px}
+ .mix-caption{display:none}
+ .mix-head h2{color:#32170f}
+ .mix-head em{color:#991c10}
+ #variants{padding-top:12px}
+ #variants legend{font-size:16px}
+ .option-grid{gap:7px}
+ .option-grid :is(label,button){font-size:13px;border-radius:13px;min-height:45px}
+ .option-grid .cutout{width:min(56px,59%)}
+ .option-grid :is(label,button):has(.cutout){min-height:68px}
+ .mix-dock{grid-column:1;gap:10px;padding:11px var(--pad) calc(11px + env(safe-area-inset-bottom,0px))}
+ #custom #add{font-size:15px;min-height:49px}
+ #custom .qty{gap:3px;min-width:108px}
+ .mix-hint{font-size:13px}
+}
+@media(max-width:365px){
+ #custom{--pad:11px}
+ #custom #add{font-size:13px;padding-inline:4px;white-space:normal}
+ .mix-tools button{font-size:11px}
+ .option-grid :is(label,button){font-size:12px}
+}
+@media(max-height:540px) and (min-width:541px){
+ #custom{height:98dvh;--pad:14px}
+ #custom[open]{grid-template-columns:40% 60%}
+ .mix-head{padding:4px var(--pad)}
+ .mix-head h2{font-size:24px}
+ .mix-tools{padding:4px 8px}
+ .mix-tools button{font-size:12px;padding-inline:8px;gap:3px}
+ .mix-caption{padding:6px;font-size:12px}
+ #mix-name{font-size:18px}
+ .mix-dock{padding:6px var(--pad);gap:8px}
+ #custom #add{font-size:14px;min-height:45px}
+ .option-grid :is(label,button){font-size:13px}
+}
+@media(prefers-reduced-motion:no-preference){
+ #custom[open]{animation:mix-open .32s cubic-bezier(.22,.8,.22,1) backwards}
+ .food-layer .cutout{animation:ingredient-in .46s cubic-bezier(.16,.8,.24,1.14) backwards}
+ .stacked{animation:mix-breathe 4.5s ease-in-out infinite}
+ .option-grid :is(label,button):active{transform:scale(.97)}
+}
+@keyframes mix-open{from{opacity:0;translate:0 26px;scale:.98}}
+@keyframes mix-breathe{50%{translate:0 -1.6%}}
+@keyframes ingredient-in{from{translate:0 -65%;opacity:0;scale:.75;rotate:8deg}}
+/* Finishing the dish and reviewing an individual portion */
+#custom [hidden]{display:none!important}
+#custom #finish{margin:0;gap:9px;min-height:49px;font-size:clamp(15px,2.2vw,17px);padding:0 15px}
+#mix-total{border-left:1px solid #ffffff75;padding-left:11px}
+#finish .i{margin-left:4px}
+.mix-review{min-height:0;padding:4px var(--pad) 24px;overflow:auto;overscroll-behavior:contain;scroll-padding:16px}
+#revise{display:flex;align-items:center;gap:6px;min-height:44px;font-size:15px;font-weight:700;color:#aa1d10}
+#revise:hover{text-decoration:underline}
+.mix-review h3{font:400 clamp(26px,2.4vw,36px)/1.2 Anton;margin:12px 0 8px}
+#review-parts,.mix-review label span,.mix-amount small{font-size:15px;color:#704a34;font-weight:450}
+.mix-amount{display:flex;align-items:center;justify-content:space-between;padding:18px 0;border-block:1px dashed #bc8e5666;margin:20px 0}
+.mix-amount small{display:block}
+.mix-review textarea{border-color:#d7bc93;padding:12px 14px;border-radius:15px;min-height:74px;line-height:1.4;font-size:16px}
+.mix-review textarea:focus{outline:2px solid #bd3318;outline-offset:1px}
+.mix-rays{position:absolute;width:min(76cqh,78cqw);aspect-ratio:1;pointer-events:none}
+.mix-rays span{position:absolute;inset:0}
+.mix-ray{position:absolute;top:49%;left:90%;width:11%;height:2%;background:#fffbe8;border-radius:50%;opacity:0;box-shadow:0 1px 3px #91370038}
+.item .kitchen-note{color:#8b3218;white-space:pre-wrap;font-weight:600}
+#finished-dish{position:absolute;opacity:0;width:min(76cqh,82cqw);aspect-ratio:1;object-fit:contain;pointer-events:none;filter:drop-shadow(0 9px 6px #65260345)}
+.cooked #finished-dish{opacity:1}
+.cooked .stacked{opacity:0;animation-play-state:paused}
+.cooked.sandwich #finished-dish{display:none}
+.cooked.sandwich .stacked{opacity:1;animation-play-state:running}
+.stacked.flying-dish{position:fixed;animation:none;filter:none}
+.flying-dish .food-layer,.flying-dish .cutout{animation:none;transition:none}
+.cooked .food-layer{transition:none}
+.cooked .mix-tools{opacity:0;visibility:hidden}
+.fold-wings{position:absolute;width:98%;left:1%;top:50%;translate:0 -50%;aspect-ratio:426/246;z-index:30;pointer-events:none}
+.flap,.flap:after,.roll:after{position:absolute;inset:0}
+.flap{filter:sepia(.16) saturate(1.32) brightness(.98)}
+.roll:after{content:''}
+.flap.end{transform-origin:20% 50%;clip-path:inset(0 80% 0 0)}
+.flap.far{transform-origin:50% 31%;clip-path:inset(0 0 69% 20%)}
+.flap.near{transform-origin:50% 70%;clip-path:inset(70% 0 0 20%)}
+.roll{position:absolute;inset:26% 18% 25% 16%;border-radius:12% 7% 9% 15% / 40% 53% 52% 42%;overflow:hidden;background:#efc787;box-shadow:0 6px 8px #65260345}
+.roll .cutout{position:absolute;top:-41%;width:180%;left:-40%}
+.roll:after{inset:0;border-radius:inherit;background:linear-gradient(0deg,#632106aa,transparent 41%,#ffdf8644 70%,#79300a66),linear-gradient(158deg,transparent 50%,#6f2b0673 51%,#fff6cf8c 52%,transparent 60%)}
+.fold-wings.egg-fold{width:74%;left:13%;top:55%;clip-path:inset(50% 0 0)}
+@media(max-width:740px),(max-height:540px){
+ .mix-review{padding-top:2px;padding-bottom:15px}
+ .mix-review h3{font-size:24px;margin:0 0 5px}
+ .mix-amount{padding:10px 0;margin:13px 0}
+ #review-parts,.mix-amount small,.mix-review label span{font-size:14px;line-height:1.35}
+ .mix-review label{margin-top:8px}
+ .mix-review textarea{padding:9px 12px;min-height:66px}
+ #custom #add{font-size:15px}
+}
+@media(max-height:580px) and (max-width:540px){
+ #custom.cooked[open]:focus-within:has(#mix-note:focus){grid-template-rows:auto 0 minmax(0,1fr) auto}
+}
+@media(prefers-reduced-motion:no-preference){
+ .mix-review:not([hidden]),#custom #add:not([hidden]){animation:review-in .38s cubic-bezier(.2,.75,.24,1) backwards}
+ body:has(.flying-dish):after{content:'';position:fixed;inset:0;background:#35190d90;z-index:8;pointer-events:none;animation:dispatch-out .26s ease-out forwards}
+ .mix-tools{transition:opacity .2s,visibility .2s}
+ .cooked #finished-dish{animation:mix-breathe 3.7s ease-in-out infinite}
+}
+@keyframes review-in{from{transform:translateY(14px);opacity:0}}
+@keyframes dispatch-out{to{opacity:0}}
+/* Roti Bandung and Roti Biasa share a set of aligned toasted slices and spreads. */
+.floor-select{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);align-items:center;margin:0 0 16px;gap:6px}
+.floor-select button:not(#swap-layers){background:#fffdfa;border:1.5px solid #ead9bc;border-radius:16px;padding:10px 14px;text-align:left}
+.floor-select button[aria-pressed=true]{background:#ffedba;border-color:#b32610;box-shadow:inset 0 0 0 .75px #b32610}
+.floor-select small{display:block;font-weight:700;font-size:12px;letter-spacing:.045em;text-transform:uppercase;color:#a52b14}
+.floor-select strong{display:block;font-size:16px;line-height:1.2}
+.floor-select button{height:100%;overflow-wrap:anywhere}
+.floor-select #swap-layers:disabled{opacity:.48}
+#variants:has(.floor-select) #flavors .option-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+#variants:has(.floor-select) #flavors label{padding-inline:2px}
+#lower-mode label{padding-inline:16px}
+.toast-stack .toast-spread.double-spread .cutout{scale:1 .56}
+#swap-layers{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#ffdd78;transition:transform .22s}
+#swap-layers:active:not(:disabled){transform:rotate(180deg)}
+#finish:disabled{background:#eddcbb;color:#633518;opacity:1}
+#finish:disabled #mix-total{border-color:#8a593674}
+#finish:disabled .i{display:none}
+#flavors legend:focus{outline:none}
+.toast-stack .food-layer{filter:drop-shadow(0 4px 3px #5824042b)}
+.toast-stack .drizzle{filter:none}
+.toast-stack .drizzle:not(.dispensing) .ribbon{transform-box:fill-box;transform-origin:center;transform:scaleY(.43);transition:transform .42s}
+.toast-stack .toast-spread{filter:drop-shadow(0 2px 2px #6b240936)}
+.toast-stack .butter-glaze{display:block;margin:auto;width:91%;aspect-ratio:9;border-radius:27%;background:linear-gradient(170deg,#fff9b28c,#ffd040ab 72%,#ffbc1133);filter:blur(2px)}
+.toast-stack [data-key=mentega]{mix-blend-mode:multiply}
+.toast-stack .toast-spread .cutout{scale:1 .8}
+.toast-thumb{flex:0 0 54px;aspect-ratio:1;position:relative;rotate:-6deg;filter:drop-shadow(1px 3px 2px #65260338)}
+.toast-thumb>span{position:absolute;width:100%;translate:0 -50%}
+@media(max-width:365px){.toast-thumb{display:none}}
+.toast-stack:is(.compressed,.flying-dish) .ribbon,.cooked .toast-stack .ribbon{transform:scaleY(.22)!important}
+.toast-stack:is(.compressed,.flying-dish) .food-layer,.cooked .toast-stack .food-layer{filter:none}
+.toast-stack.flying-dish,.cooked .toast-stack{filter:drop-shadow(0 10px 6px #64250040)}
+@media(max-width:740px),(max-height:540px){
+ .floor-select{margin-bottom:10px;gap:3px}
+ .floor-select button:not(#swap-layers){padding:7px 9px;border-radius:13px;min-height:58px}
+ .floor-select strong{font-size:14px}
+ .floor-select small{font-size:11px}
+ #variants:has(.floor-select) #mode{margin-bottom:9px}
+ #variants:has(.floor-select) #mode legend{position:absolute;clip-path:inset(50%)}
+ #variants:has(.floor-select) #flavors .option-grid label{min-height:70px;font-size:12px;gap:3px}
+ #variants:has(.floor-select) #flavors .option-grid small{font-size:11px;margin:0}
+ #variants:has(.floor-select) #flavors{margin-bottom:11px}
+ #variants:has(.floor-select) #lower-mode{margin-bottom:10px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .toast-stack .toast-spread .cutout{animation:spread-toast .74s cubic-bezier(.33,.12,.25,1) both}
+ .toast-stack .toast-spread[data-floor=bottom] .cutout{animation-name:spread-lower}
+ .toast-stack .butter-glaze{animation:butter-melt .42s ease-out both}
+ .floor-select button[aria-pressed=true]{animation:review-in .28s ease-out}
+ .floor-select+#flavors .option-grid{animation:review-in .32s ease-out}
+ .toast-stack.flying-dish .food-layer .cutout,.toast-stack.flying-dish .butter-glaze{animation:none}
+ .toast-stack:not(.flying-dish) .toast-spread:has(.spreader){animation:over-toast .74s}
+ .toast-stack:not(.flying-dish) .spreader{display:block;position:absolute;inset:0;pointer-events:none;animation:knife-sweep .74s cubic-bezier(.33,.12,.25,1) both}
+ .spreader i{position:absolute;left:-10%;top:-12%;height:27%;width:34%;border-radius:50% 16% 19% 50%;background:linear-gradient(#78716d,#fff 34%,#c6bcaf 73%,#706759);border:1px solid #5b473d;transform-origin:30% 50%;transform:rotate(-55deg);box-shadow:0 2px 2px #54230044}
+ .spreader i:after{content:'';position:absolute;left:92%;top:6%;width:86%;height:70%;border-radius:5px 35% 35% 5px;background:linear-gradient(#502815,#b45f30 38%,#54200e);border:1px solid #4b1d0d}
+ .toast-stack [data-floor=bottom] .spreader{animation-name:knife-return}
+ .toast-stack [data-floor=bottom] .spreader i{left:auto;right:-10%;transform-origin:70% 50%;transform:rotate(55deg) scaleX(-1)}
+ .toast-stack:not(.flying-dish) .sprinkle{position:absolute;inset:0;pointer-events:none}
+ .toast-stack [data-floor=bottom] .sprinkle{transform:scaleX(-1)}
+ .sprinkle i{display:block;position:absolute;width:4.2%;height:10%;background:#5e2817;border-radius:3px;box-shadow:inset 0 1px #ffddaa88,0 1px 2px #47190055;animation:scatter .36s ease-in both}
+ [data-key=keju] .sprinkle i{background:#ffecae;width:8%}
+ [data-key=kacang] .sprinkle i{background:#b66926;height:19%}
+}
+.cooked .toast-stack :is(.sprinkle,.spreader),.toast-stack:is(.pouring,.flying-dish) :is(.sprinkle,.spreader){visibility:hidden}
+@keyframes over-toast{from,to{z-index:16}}
+@keyframes knife-sweep{
+ 0%{transform:translate(0,-50%);opacity:0}
+ 10%{opacity:1}
+ 75%{transform:translate(98%,0);opacity:1}
+ 100%{transform:translate(106%,-65%);opacity:0}
+}
+@keyframes knife-return{
+ 0%{transform:translate(0,-50%);opacity:0}
+ 10%{opacity:1}
+ 75%{transform:translate(-98%,0);opacity:1}
+ 100%{transform:translate(-106%,-65%);opacity:0}
+}
+@keyframes scatter{
+ 0%{translate:0 -950%;transform:rotate(-210deg);opacity:0}
+ 23%{opacity:1}
+ 80%{translate:0 0;transform:rotate(0deg);opacity:1}
+ 100%{translate:0 -50%;opacity:0}
+}
+@keyframes spread-toast{
+ 0%{clip-path:inset(0 100% 0 0 round 16%);translate:0 -28%}
+ 75%{clip-path:inset(0 0 0 0);translate:0 4%}
+ 100%{clip-path:inset(0);translate:0 0}
+}
+@keyframes spread-lower{
+ 0%{clip-path:inset(0 0 0 100% round 16%);translate:0 -28%}
+ 75%{clip-path:inset(0);translate:0 4%}
+ 100%{clip-path:inset(0);translate:0 0}
+}
+@keyframes butter-melt{from{scale:.15 .3;opacity:0}to{scale:1;opacity:1}}

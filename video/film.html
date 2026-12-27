@@ -1,0 +1,53 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><base href="../"><title>Film Menu Kebab Syabab</title><link rel="stylesheet" href="stage.css"><style>
+body{margin:0;color:var(--ink);font-family:Outfit}
+main{width:100vw;height:56.25vw}
+.brand-logo{position:absolute;width:16%;top:6%;left:6%}
+.stage{position:absolute;width:45%;right:7%;top:9%}
+section{position:absolute;left:7%;top:24%;height:53%;display:flex;flex-direction:column;justify-content:center;transform:rotate(-4deg)}
+h1{margin:0;font:400 12.4vw/1.04 Anton;text-transform:uppercase;letter-spacing:.005em}
+h1 span{display:inline-block}
+h1 i{display:block;color:var(--red);font-style:normal}
+p{font:700 3.55vw/1 Caveat;color:var(--red);margin:0 0 .6vw}
+footer{position:absolute;inset:auto 7% 7%;display:flex;align-items:center;gap:1.4vw;font:bold 1.55vw Outfit}
+footer strong{margin-left:auto;font-size:1.2vw;letter-spacing:.14em;text-transform:uppercase}
+.track{width:19%;height:.33vw;background:#56200433;border-radius:2vw;overflow:hidden}
+.track b{display:block;height:100%;background:var(--red);transform-origin:left}
+</style></head><body><main class="sun"><div class="wash"></div><img class="brand-logo" src="assets/logo.webp" alt="Kebab Syabab"><section><p>Menu Syabab</p><h1></h1></section><div class="stage"></div><footer><span></span><div class="track"><b></b></div>06<strong>Sekali gigit, pengen lagi!</strong></footer></main>
+<script src="stage.js"></script><script>
+const draw=buildStage(document.querySelector('main'),document.querySelector('.stage'))
+const title=document.querySelector('h1')
+let pos=-1
+function render(seconds){
+ const time=seconds/3+.18
+ const t=Math.floor(time)+limit((time%1-.66)/.34)
+ const part=t%1
+ const p=draw(t,Math.sin(seconds*2*Math.PI/3))
+ for(const animation of document.querySelector('.stage').getAnimations({subtree:true})){
+   animation.pause()
+   animation.currentTime=seconds*1000
+ }
+ const count=dishes.length
+ const idx=Math.round(t)%count
+ if(pos!==idx){
+   pos=idx
+   title.style.fontSize=dishes[idx].id==='bakar'?'10vw':''
+   title.innerHTML=dishes[idx].name.toUpperCase().split(' ').map((word,j)=>{
+    const line=[...word].map(c=>'<span>'+c+'</span>').join('')
+    return j?'<i>'+line+'</i>':line
+   }).join('')
+   document.querySelector('footer span').textContent='0'+(idx+1)
+ }
+ const s=part>.5?part-1:part
+ title.querySelectorAll('span').forEach((el,j)=>{
+   const m=smooth(Math.abs(s)*2*(1+(s<0?j:7-j)*.065))
+   el.style.transform='translateY('+(Math.sign(s)*m*80)+'%) rotate('+m*18+'deg)'
+   el.style.opacity=1-m
+ })
+ title.style.transform='scale('+(1+.025*Math.sin(seconds*Math.PI*2/3))+')'
+ title.style.transformOrigin='left center'
+ const current=Math.floor(t)%count
+ document.querySelector('.track b').style.transform='scaleX('+((1+current+p*(current===count-1?1-count:1))/count)+')'
+}
+render(0)
+</script></body></html>
+
