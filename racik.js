@@ -187,7 +187,7 @@ function toastCrop(key){
 function toastSprite(key){
   if(key==='mentega')return '<span class="butter-glaze"></span>'
   const [x,y,w,h]=toastCrop(key)
-  return '<span aria-hidden="true" class="cutout art-'+key+'" style="aspect-ratio:'+w+'/'+h+';background-image:url(assets/lapis.webp);background-size:200% '+119900/h+'%;background-position:'+x*100/w+'% '+y*100/(1199-h)+'%"></span>'
+  return '<span aria-hidden="true" class="cutout art-'+key+'" style="aspect-ratio:'+w+'/'+h+';background-image:url(assets/lapis-racik.webp);background-size:200% '+119900/h+'%;background-position:'+x*100/w+'% '+y*100/(1199-h)+'%"></span>'
 }
 function spreadingTool(key){
   // Dry toppings fall onto the toast. The same timing drives the knife and jam reveal.
