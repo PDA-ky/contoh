@@ -12,7 +12,7 @@ function partArt(group,key){
 function sprite(key){
   if(Array.isArray(key))return key.length===1?sprite(key[0]):'<span class="pair-part">'+key.map(sprite).join('')+'</span>'
   const photo={cincang:'cincang'}[key]
-  if(photo)return '<img alt="" draggable="false" class="cutout art-'+key+'" src="assets/'+photo+'.webp">'
+  if(photo)return '<img alt="" draggable="false" class="cutout art-'+key+'" src="'+asset(photo)+'">'
   const i=tiles.indexOf(key)
   const y=[57,345,666,978,62,366,682,985][Math.floor(i/3)]
   const [x,w]=[[0,422],[423,404],[828,426]][i%3]
@@ -1262,3 +1262,4 @@ function customize(d,editCode){
   box.scrollTop=0
   motion.pour(activeSauces().slice(-1))
 }
+
