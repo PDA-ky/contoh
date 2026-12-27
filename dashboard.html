@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#ffca17">
+<meta http-equiv="Content-Security-Policy" content="form-action 'none'; connect-src 'none'; base-uri 'none'">
+<title>Masuk Dashboard | Kebab Syabab</title>
+<link rel="icon" href="/assets/icon.webp">
+<link rel="stylesheet" href="/stage.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:500 16px/1.5 Outfit,sans-serif}
+main{display:grid;grid-template-columns:52% 48%;min-height:100svh}
+aside,section{display:grid;place-items:center;position:relative}
+.logo{position:absolute;top:5%;left:8%;width:clamp(150px,15vw,225px)}
+.art{position:relative;width:min(94%,72svh);aspect-ratio:1;animation:enter .85s cubic-bezier(.17,.81,.25,1) both}
+.art img,.art svg{position:absolute;animation:float 4s ease-in-out infinite alternate;filter:drop-shadow(0 13px 10px #79340733)}
+.art:before{content:'';position:absolute;inset:9%;border-radius:50%;background:#fff4a844;outline:2px dashed #9e460937;outline-offset:14px}
+.art:after{content:'';position:absolute;inset:91% 24% 1%;background:radial-gradient(ellipse,#81340050,transparent 70%);animation:shadow 4s ease-in-out infinite alternate}
+.art .main{width:84%;left:8%;top:7%;rotate:5deg}
+.art .leaf{width:21%;top:43%;right:0;animation-delay:-3s}
+.art .chili{width:19%;left:12%;top:11%;animation-delay:-2s}
+.art .tomato{width:20%;right:12%;bottom:13%;animation-delay:-5s}
+.art .onion{width:12%;left:5%;top:50%;animation-delay:-1s}
+.art svg{width:100%;animation-delay:-1.5s}
+aside p{position:absolute;bottom:5%;margin:0;font:700 clamp(25px,3vw,46px) Caveat,cursive;rotate:-4deg}
+section{padding:64px 9%}
+form{width:min(100%,405px)}
+form>*{animation:rise .55s ease-out backwards}
+.badge{display:flex;align-items:center;gap:9px;text-transform:uppercase;color:var(--red);letter-spacing:2px;font-size:13px;font-weight:750}
+svg{width:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+h1{font:400 clamp(54px,5.5vw,86px)/1.07 Anton,Impact,sans-serif;text-transform:uppercase;margin:20px 0 14px;animation-delay:.08s}
+em{font-style:normal;color:var(--red)}
+p{margin:0}
+.intro{color:#785848;margin-bottom:32px;animation-delay:.14s}
+.field{margin:20px 0;animation-delay:.2s}
+.field+.field{animation-delay:.27s}
+label{display:block;font-weight:650;margin-bottom:7px}
+.control{display:flex;align-items:center;gap:12px;padding-left:17px;background:#fffdf7;border:1.5px solid #dfcdb2;border-radius:16px;color:#885d46;transition:.2s}
+.control:focus-within{border-color:var(--red);box-shadow:0 0 0 4px #c71e1412;color:var(--red)}
+input,button{font:inherit;border:0;background:transparent;color:inherit}
+input{outline:none;min-width:0;flex:1;padding:16px 0;color:var(--ink)}
+input::placeholder{color:#947b69}
+button{cursor:pointer;display:flex;align-items:center;justify-content:center;transition:.25s}
+button:focus-visible{outline:3px solid #004998;outline-offset:3px}
+#eye{width:52px;height:52px}
+#eye[aria-pressed=false] path:last-child{display:none}
+.submit{background:var(--red);color:white;gap:14px;width:100%;border-radius:40px;padding:16px;margin-top:30px;font-size:18px;font-weight:700;animation-delay:.35s;box-shadow:0 7px 0 #861609}
+.submit:hover{background:#ab160f;translate:0 -2px}
+.submit:active{translate:0 5px;box-shadow:0 2px 0 #861609}
+.submit svg{transition:.25s}
+.submit:hover svg{translate:5px}
+#status{text-align:center;margin-top:25px;color:#79523d;font-size:14px;animation-delay:.4s}
+@keyframes enter{from{opacity:0;transform:translateY(16%) rotate(-16deg) scale(.72)}}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}}
+@keyframes float{from{transform:translateY(2%) rotate(-3deg)}to{transform:translateY(-3%) rotate(3deg)}}
+@keyframes shadow{to{scale:.7;opacity:.55}}
+@media(max-width:800px){
+ main{grid-template-columns:100%;grid-template-rows:auto 1fr}
+ aside.sun{height:clamp(150px,26svh,230px)}
+ .logo{width:36%;max-width:175px;left:7%;top:32%}
+ .art{width:min(54vw,25svh);margin-left:42%}
+ aside p{display:none}
+ section{padding:32px 7% 40px}
+ h1{font-size:clamp(45px,11vw,60px);margin:12px 0}
+ .intro{margin-bottom:22px}
+ .field{margin:15px 0}
+}
+@media(prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<aside class="sun">
+<img class="logo" src="/assets/logo.webp" alt="Kebab Syabab">
+<div class="art" aria-hidden="true">
+<img class="main" src="/assets/kebab-syabab.webp" alt="">
+<img class="leaf" src="/assets/daun.webp" alt="">
+<img class="chili" src="/assets/cabai.webp" alt="">
+<img class="tomato" src="/assets/tomat.webp" alt="">
+<img class="onion" src="/assets/bawang.webp" alt="">
+<svg viewBox="0 0 500 500" style="color:#fff9de;stroke-width:8"><path d="M398 77l23-32m-6 47 39-17m-33 35 27 2M68 330l-24-13m25 34-35 5M182 174v22m-11-11h22m133 134v22m-11-11h22"/></svg>
+</div>
+<p>Sekali gigit, pengen lagi!</p>
+</aside>
+<section>
+<form autocomplete="off">
+<div class="badge"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg>Dashboard tim</div>
+<h1>Selamat<br><em>kembali!</em></h1>
+<p class="intro">Masuk ke dashboard Kebab Syabab.</p>
+<div class="field">
+<label for="email">Email</label>
+<div class="control"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="m3 6 9 7 9-7"/></svg>
+<input type="email" id="email" placeholder="nama@contoh.com" required></div>
+</div>
+<div class="field">
+<label for="password">Kata sandi</label>
+<div class="control"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg>
+<input type="password" id="password" placeholder="Masukkan kata sandi" required autocomplete="off">
+<button id="eye" type="button" aria-label="Tampilkan kata sandi" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg></button></div>
+</div>
+<button class="submit">Masuk <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18m-7-7 7 7-7 7"/></svg></button>
+<p id="status" role="status">Pratinjau login. Gunakan data contoh.</p>
+</form>
+</section>
+</main>
+<script>
+const eye=document.querySelector('#eye')
+const password=document.querySelector('#password')
+eye.onclick=()=>{
+  const show=password.type==='password'
+  password.type=show?'text':'password'
+  eye.setAttribute('aria-pressed',String(show))
+}
+document.querySelector('form').onsubmit=event=>{
+  event.preventDefault()
+  event.currentTarget.reset()
+  password.type='password'
+  eye.setAttribute('aria-pressed','false')
+  document.querySelector('#status').textContent='Login belum aktif. Data contoh sudah dihapus.'
+}
+</script>
+</body>
+</html>
