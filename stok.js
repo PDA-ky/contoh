@@ -1,0 +1,120 @@
+'use strict'
+const stockArt={
+ Burger:0,Bandung:'bandung-panggang',Classic:'biasa-panggang',Mini:2,Sedang:2,Besar:2,'Daging burger':6,Telur:7,
+ Mayones:14,'Saus tomat':12,'Saus cabai':13,Meses:11,Mentega:17,Keju:8,Abon:9,'Susu putih':16,'Susu coklat':15,
+ Selada:3,Timun:5,Tomat:4,Nanas:21,Pandan:19,Srikaya:18,Strawberry:23,'Blue Berry':20,Kacang:22,
+ 'Roti berjamur':'roti-biasa'
+}
+const supplyArt={
+ 'Tisu':'M3 11h18v10H3z M7 14h10 M8 11C9 7 4 4 4 4q5-2 8 2 5-4 8-2-5 4-4 7',
+ 'Kotak kebab':'M2 8l6-5h14l-6 5z M2 8v12h14V8 M16 20l6-5V3 M7 12h4',
+ 'Kertas bungkus':'M5 3h10l5 5v13H5z M15 3v6h5 M9 13h7 M9 17h5',
+ 'Plastik':'M4 4h4v5h8V4h4l1 17H3z M8 14q4 4 8 0',
+ 'Sarung tangan':'M7 21q-6-7-5-10 1-2 4 2V5q1-3 3 0v5-7q2-2 3 0v7-6q2-2 3 0v7-4q3-2 3 1v9l-2 4z',
+ 'Clink pembersih kaca':'M8 2h11v3l-5 2v4q4 2 3 10H6q-1-8 4-11V6H8z M16 6l3 4 M4 3h1 M3 6h1',
+ 'Sabun cuci':'M10 6V2h7 M7 10q0-4 5-4t5 4v11H7z M10 13h4 M10 16h4',
+ 'Mata pisau':'M2 4h20v7L2 17z M10 7h5',
+ Gas:'M8 7V3h8v4 M5 11q0-4 7-4t7 4v7q0 3-7 3t-7-3z M12 10q-6 7 0 8 5-1 0-8z'
+}
+function stockImage(group,label){
+ const i=group==='Daging'?6:stockArt[label]
+ let img
+ if(typeof i==='number'){
+  const line=Math.floor(i/3)
+  const y=[57,345,666,978,62,366,682,985][line]
+  const [x,w]=[[0,422],[423,404],[828,426]][i%3]
+  const h=[246,236,242,246,213,220,220,224][line]
+  img=`<i style="aspect-ratio:${w}/${h};background-image:url(/assets/${i<12?'racik':'olesan'}.webp);background-size:${125400/w}% ${125400/h}%;background-position:${x*100/(1254-w)}% ${y*100/(1254-h)}%"></i>`
+ }else if(i)img='<img alt="" src="/assets/'+i+'.webp">'
+ else img='<svg viewBox="0 0 24 24"><path d="'+(supplyArt[label]||supplyArt[group]||shapes.Stok)+'"/></svg>'
+ return '<span class="stock-img" aria-hidden="true">'+img+'</span>'
+}
+function stock(showFirst=false){
+ const admin=me.branch!=='finance',one=branch!=='all'
+ view.innerHTML=`<div id="inventory"><div class="sites">${data.carts.map(c=>{
+  const kind=c.opened?'Tutup':'Buka'
+  const recent=data.reports.find(r=>r.branch===c.branch)
+  return `<div class="site-card"><div class="row"><h3>${icon('store')}${shortBranch(c.branch)}</h3><span class="state ${c.opened?'Selesai':'Batal'}">${c.opened?'Buka':'Tutup'}</span></div>
+   <small>${recent?'Terakhir dicatat '+date(recent.created):'Belum ada catatan stok'}</small>
+   ${admin?'<button class="primary" '+(one?'id="'+kind+'"':'data-page="Stok" data-branch="'+c.branch+'" data-sheet="'+kind+'"')+'>'+icon('plus')+' Isi stok '+kind.toLowerCase()+'</button>':''}</div>`
+ }).join('')}</div>
+ <div id="sheet"></div>
+ <div class="row history-head"><h3>Riwayat stok</h3><div id="stock-tabs">${['Semua','Buka','Tutup'].map((v,i)=>'<button aria-pressed="'+(!i)+'">'+v+'</button>').join('')}</div></div>
+ <div id="stock-history"></div></div>`
+ function history(kind){
+  const rows=data.reports.filter(r=>kind==='Semua'||r.kind===kind)
+  el('stock-history').innerHTML=rows.map((r,i)=>{
+   const text=report(r),items=JSON.parse(r.stock)
+   return `<details ${showFirst&&!i?'open':''}>
+    <summary><span class="tag ${r.kind==='Buka'?'open':''}">${r.kind}</span><span>${shortBranch(r.branch)}<small>${date(r.created)} · ${safe(r.author)}</small></span>${icon('down')}</summary>
+    <div class="report-list">${items.map(([k,v])=>{const [g,l]=k.split(' · ');return '<div>'+stockImage(g,l)+'<span>'+safe(k)+'</span><b>'+safe(v)+'</b></div>'}).join('')}</div>
+    <div class="share-stock"><a class="primary" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(text)}">Kirim ke grup WhatsApp ${icon('arrow')}</a><button data-copy="${i}">Salin laporan</button></div>
+    <small>Pilih grup tujuan di WhatsApp, lalu tekan Kirim.</small>
+   </details>`
+  }).join('')||'<div class="tile empty">'+icon('Stok')+'Belum ada laporan stok.</div>'
+  for(const btn of el('stock-history').querySelectorAll('[data-copy]'))btn.onclick=async()=>{
+   const text=report(rows[btn.dataset.copy])
+   try{await navigator.clipboard.writeText(text);notify('Laporan disalin.')}catch{prompt('Salin laporan',text)}
+  }
+ }
+ for(const btn of el('stock-tabs').children)btn.onclick=()=>{
+  for(const b of el('stock-tabs').children)b.setAttribute('aria-pressed',b===btn)
+  history(btn.textContent)
+ }
+ history('Semua')
+ if(!one||!admin)return
+ const kind=data.carts[0].opened?'Tutup':'Buka'
+ el(kind).onclick=()=>{
+  if(el('sheet').firstChild)return el('sheet').scrollIntoView()
+  const groups=Object.entries(me.materials[kind])
+  const field=(group,label)=>{
+   const name=group+' · '+label
+   const cond=['Daging','Gas'].includes(group)
+   const note=group==='Pemeriksaan'
+   const free=kind==='Tutup'&&!cond
+   const attrs='required aria-label="'+name+'" name="'+name+'"'
+   const control=cond?'<select '+attrs+'><option value="">Pilih kondisi</option><option>Masih banyak</option><option>Setengah lagi</option><option>Sedikit lagi</option><option>Habis total</option></select>':
+    note?'<input '+attrs+' maxlength="100" placeholder="Jumlah atau –">':
+    '<div class="stock-step"><button type="button" data-delta="-1" aria-label="Kurangi '+label+'">−</button><input '+attrs+' inputmode="numeric" placeholder="–" maxlength="'+(free?100:6)+'" '+(free?'':'pattern="[0-9]{1,6}"')+'><button type="button" data-delta="1" aria-label="Tambah '+label+'">+</button></div>'
+   return '<div class="supply">'+stockImage(group,label)+'<b>'+(['Daging','Gas'].includes(group)?group:label)+'</b>'+control+(free?'<div class="marks"><button type="button">Aman</button><button type="button">Habis</button><button type="button">Beli</button></div>':'')+'</div>'
+  }
+  el('sheet').innerHTML=`<form class="stock-form enter"><div class="row"><h3>Stok ${kind.toLowerCase()} · ${shortBranch(branch)}</h3><button type="button" id="discard">Batal</button></div>
+   <p class="muted">Isi jumlah aktual. Gunakan 0 jika tidak tersisa.</p>
+   ${groups.map(([g,fields])=>'<h4>'+g+'</h4><div class="supplies">'+fields.map(l=>field(g,l)).join('')+'</div>').join('')}
+   <div class="stock-save"><span id="progress"></span><button class="primary">Simpan &amp; ${kind.toLowerCase()} gerobak</button></div></form>`
+  const f=el('sheet').firstChild,fields=[...f.querySelectorAll('[name]')]
+  function progress(){
+   const n=fields.filter(i=>i.value.trim()&&i.validity.valid).length
+   el('progress').textContent=n+' / '+fields.length+' terisi'
+  }
+  progress()
+  f.oninput=e=>{
+   f.dataset.dirty='1'
+   const field=e.target.closest('.supply')
+   for(const btn of field.querySelectorAll('.marks button'))btn.setAttribute('aria-pressed',btn.textContent===e.target.value)
+   progress()
+  }
+  f.onclick=e=>{
+   const btn=e.target.closest('button[type=button]')
+   if(!btn)return
+   if(btn.id==='discard'){if(leave())el('sheet').innerHTML='';return}
+   const input=btn.closest('.supply').querySelector('input')
+   input.value=btn.dataset.delta?Math.min(999999,Math.max(0,(Number(input.value)||0)+Number(btn.dataset.delta))):btn.textContent
+   input.dispatchEvent(new Event('input',{bubbles:true}))
+   if(!matchMedia('(prefers-reduced-motion:reduce)').matches)input.animate([{scale:1},{scale:1.12},{scale:1}],{duration:215})
+  }
+  f.onsubmit=e=>{
+   e.preventDefault()
+   if(!confirm(kind+' '+branches[branch]+' dan simpan laporan?'))return
+   run(async()=>{
+    await api('stock',{branch,kind,stock:Object.fromEntries(new FormData(f))})
+    delete f.dataset.dirty
+    await refresh()
+    stock(true)
+    el('stock-history').scrollIntoView({block:'start'})
+    notify('Laporan tersimpan.')
+   })
+  }
+ }
+}
+

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#fff8e8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Pembayaran • Kebab Syabab</title>
+<link rel="stylesheet" href="/stage.css">
+<link rel="icon" href="/assets/icon.webp">
+<style>
+@media(prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}
+*{box-sizing:border-box}
+body{margin:0;background:#fff8e8;color:#32170f;font:450 16px/1.48 Outfit,sans-serif}
+header,main,footer{width:min(1050px,92%);margin:auto}
+header,.row,.product,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:26px 0}
+header img{width:164px;padding:10px 16px;border-radius:38px;background:#32170f;display:block}
+a{color:#9d2117;font-weight:600}
+header a{text-decoration:none}
+h1{font:400 clamp(36px,5vw,64px)/1.09 Anton,sans-serif;text-transform:uppercase;margin:15px 0 24px}
+em{font-style:normal;color:#c71e14}
+h2{font-size:22px;letter-spacing:-.03em;margin:0 0 10px}
+h3,p{margin:5px 0}
+small,.muted{color:#77574a;font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.box{border-radius:26px;background:white;padding:clamp(18px,3vw,30px);margin-bottom:16px;border:1px solid #f2e3cb;overflow-wrap:anywhere}
+.hero{background:linear-gradient(123deg,#ffdc64,#ffbf18);border:0;position:relative;isolation:isolate;overflow:hidden;padding-right:30%}
+.hero img{position:absolute;z-index:-1;width:32%;right:2%;top:8%;height:84%;object-fit:contain;filter:drop-shadow(0 8px 8px #87431450);animation:float 3s infinite alternate ease-in-out}
+.hero b{font-size:clamp(24px,3vw,33px);letter-spacing:-.04em}
+@keyframes float{to{transform:translateY(-6px) rotate(3deg)}}
+ol{list-style:none;padding:0;display:grid;gap:12px;margin:18px 0 0}
+li{display:flex;gap:12px;align-items:center;color:#826f60}
+li i{background:#f2eee9;color:#665144;display:grid;place-items:center;width:30px;height:30px;font-weight:600;border-radius:50%;font-style:normal}
+li.active{font-weight:650;color:#075f42}
+li.active i{background:#0a8059;color:white}
+.product{padding:12px 0;align-items:start;border-bottom:1px dashed #eadcc9}
+.product>div{flex:1}
+.product img{width:52px;height:52px;object-fit:contain;background:#fff2cf;border-radius:13px;padding:4px}
+.product b,.row b{font-weight:600}
+.product small{display:block}
+.row{margin:12px 0}
+.total{font-size:22px;font-weight:650;letter-spacing:-.03em}
+button,.btn{border:0;text-decoration:none;display:flex;justify-content:center;align-items:center;border-radius:30px;min-height:48px;padding:12px 18px;font:600 15px Outfit,sans-serif;background:#c71e14;color:white;cursor:pointer;transition:background .2s,transform .24s;width:100%;margin-top:12px}
+button:active,.btn:active{transform:scale(.97)}
+button:disabled{opacity:.5;cursor:default}
+.actions{gap:7px}
+.actions button{padding:10px 6px;background:white;color:#32170f;border:1px solid #d6c6af;margin:6px 0 12px}
+.actions [aria-pressed=true]{color:#931b10;background:#fff0c4;box-shadow:inset 0 0 0 1px #cc2417;border-color:#cc2417}
+.hint{background:#fff3d0;border-radius:16px;padding:15px;margin:12px 0;font-size:15px}
+.ok{background:#e1f7e7;color:#075f42}
+.btn{background:#08764e}
+#message{color:#991a0f;text-align:center}
+footer{padding-bottom:40px}
+footer a{display:inline-block;margin:5px 14px 5px 0}
+.pay-box{text-align:center;border-top:1px solid #f3e4d0;padding-top:14px}
+.qr-window{aspect-ratio:1;max-width:320px;overflow:hidden;position:relative;margin:14px auto 5px;border-radius:18px}
+.qr-window img{position:absolute;width:137%;max-width:none;left:-18.5%;top:-85.5%}
+.merchant{font-weight:650}
+.upload{margin-top:20px;text-align:left;background:#fff5de;padding:16px;border-radius:15px}
+.upload small{display:block;margin-top:6px}
+.upload input{width:100%;font:inherit;margin-top:12px}
+.upload input::file-selector-button{border:none;border-radius:18px;background:#ffce33;padding:11px;font:inherit;cursor:pointer}
+#preview{width:100%;max-height:250px;object-fit:contain;margin-top:12px}
+#problem{color:#a42616}
+.grid{animation:enter .4s ease-out backwards}
+@keyframes enter{from{opacity:0;transform:translateY(9px)}}
+@media(max-width:760px){.grid{display:flex;flex-direction:column;gap:0}.grid>div{width:100%}header{padding:15px 0}header img{width:138px}header a{font-size:14px}.product{font-size:14px}.product img{width:38px;height:38px}.box{border-radius:20px}ol{gap:7px}li{font-size:14px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<script src="/bayar.js" defer></script>
+</head>
+<body>
+<header><a href="/"><img src="/assets/logo.webp" alt="Kebab Syabab"></a><a href="/menu">Kembali ke menu ↗</a></header>
+<main><h1>Pesanan <em id="number">kamu</em></h1><div id="message" role="status"></div><div id="order-view">Memeriksa pesanan…</div></main>
+<footer><div id="recent"></div><p class="muted">Simpan tautan pribadi ini untuk memantau pesanan. Jangan bagikan kepada orang lain.</p></footer>
+</body>
+</html>

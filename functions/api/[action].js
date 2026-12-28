@@ -70,7 +70,7 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
  if(action==='branches'&&r.method==='GET')return reply(await list('SELECT * FROM carts'))
  check(r.method==='POST'&&r.headers.get('Origin')===new URL(r.url).origin&&r.headers.get('Content-Type')?.startsWith('application/json'), 'Permintaan ditolak.',403)
  const raw=await r.text()
- check(raw.length<=32000)
+ check(raw.length<=(action==='track'?1450000:32000))
  const d=JSON.parse(raw)
  const now=Math.floor(Date.now()/1000)
  async function throttle(max){
@@ -79,6 +79,27 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   const row=await stmt('INSERT INTO limits VALUES(?,1) ON CONFLICT(id) DO UPDATE SET n=n+1 RETURNING n',id).first()
   check(row.n<=max,'Terlalu banyak percobaan. Tunggu lima menit.',429)
   if(row.n===1)await stmt('DELETE FROM limits WHERE id LIKE ?',action+':'+(bucket-1)+':%').run()
+ }
+ if(action==='track'){
+  check(typeof d.key==='string'&&/^[0-9a-f]{64}$/.test(d.key),'Tautan tidak valid.',404)
+  const get=()=>stmt("SELECT id,branch,service,items,total,state,created,fee,method,reported,paid,received FROM orders WHERE tracking=? AND source='Web'",d.key).first()
+  const o=await get()
+  check(o,'Pesanan tidak ditemukan.',404)
+  if(d.op){
+   check(!['Batal','Selesai'].includes(o.state),'Permintaan sudah ditutup.',409)
+   let result
+   if(d.op==='receive'){
+    check(['Diantar','Siap diambil'].includes(o.state)&&o.paid,'Pesanan belum siap diterima.')
+    result=await stmt("UPDATE orders SET received=1,state='Selesai' WHERE id=? AND state=? AND paid=1 AND received=0",o.id,o.state).run()
+   }else{
+    check(d.op==='report'&&o.state==='Diterima'&&o.fee!==null&&d.amount===o.total+o.fee,'Periksa kembali ongkir dan total.',409)
+    check(typeof d.proof==='string'&&d.proof.length<1400000&&/^data:image\/(jpeg;base64,\/9j\/|png;base64,iVBORw0KGgo)[A-Za-z0-9+/]+=*$/.test(d.proof),'Unggah bukti JPG atau PNG.')
+    result=await stmt("UPDATE orders SET proof=?,proof_ref=?,reported=1 WHERE id=? AND fee=? AND state='Diterima' AND reported IN (0,2) AND paid=0",d.proof,crypto.randomUUID(),o.id,o.fee).run()
+   }
+   check(result.meta.changes,'Pesanan sudah berubah. Periksa kembali.',409)
+   return reply(await get())
+  }
+  return reply(o)
  }
  if(action==='login'){
   await throttle(20)
@@ -133,6 +154,11 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
  check(!finance||action==='data','Akses baca saja.',403)
  check(branches.includes(b)||(boss&&b==='all'&&action==='data'))
  check(!user||boss||user.branch===b,'Gerobak tidak sesuai.',403)
+ if(action==='proof'){
+  const order=await stmt('SELECT proof,proof_ref FROM orders WHERE id=? AND branch=? AND reported=1',d.id,b).first()
+  check(order?.proof,'Bukti tidak tersedia.',404)
+  return reply(order)
+ }
  if(action==='orders'||action==='pos'){
   const pos=action==='pos'
   if(!pos)await throttle(25)
@@ -150,11 +176,13 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   const address=String(d.address||'').trim().slice(0,400)
   check(pos||(name&&/^(?:\+62|62|0)8[0-9]{7,11}$/.test(d.phone)&&['pickup','delivery'].includes(d.service)&&(d.service!=='delivery'||address.length>=5)))
   const ticket=(pos?'pos':'web')+d.id
-  const inserted=await stmt("INSERT OR IGNORE INTO orders(ticket,branch,source,customer,phone,address,service,items,total,state) SELECT ?,?,?,?,?,?,?,?,?,? FROM carts WHERE branch=? AND opened=1",ticket,b,pos?'Kasir · '+user.name:'Web',name||'Pelanggan',pos?'':d.phone,pos?'':address,pos?'pickup':d.service,JSON.stringify(items),total,pos?'Selesai':'Baru',b).run()
-  const order=await stmt('SELECT id,total FROM orders WHERE ticket=? AND branch=?',ticket,b).first()
+  const key=pos?null:hex(crypto.getRandomValues(new Uint8Array(32)))
+  const fee=pos||d.service==='pickup'?0:null
+  const inserted=await stmt("INSERT OR IGNORE INTO orders(ticket,branch,source,customer,phone,address,service,items,total,state,tracking,fee,method,paid,note) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,? FROM carts WHERE branch=? AND opened=1",ticket,b,pos?'Kasir · '+user.name:'Web',name||'Pelanggan',pos?'':d.phone,pos?'':address,pos?'pickup':d.service,JSON.stringify(items),total,pos?'Selesai':'Baru',key,fee,pos?'Tunai':'QRIS',+pos,String(d.note||'').trim().slice(0,240),b).run()
+  const order=await stmt('SELECT id,total,tracking FROM orders WHERE ticket=? AND branch=?',ticket,b).first()
   check(order,'Gerobak sedang tutup. Silakan pilih gerobak lain.',409)
   if(!pos&&inserted.meta?.changes&&waitUntil)waitUntil(signalOrders(stmt,list,b,now).catch(()=>console.warn('Push delivery unavailable')))
-  return reply({number:'KS-'+order.id,total:order.total})
+  return reply({number:'KS-'+order.id,total:order.total,key:order.tracking})
  }
  if(action==='data'){
   const where=" WHERE (branch=? OR ?='all')"
@@ -168,7 +196,7 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
       SUM(CASE WHEN state='Selesai' THEN total ELSE 0 END) AS revenue
       FROM orders`+where+' AND created>=? GROUP BY day',b,b,(today-13)*86400-25200),
     list('SELECT id,branch,source,total,state,created FROM orders'+where+' ORDER BY id DESC LIMIT 4',b,b),
-    stmt("SELECT COUNT(*) AS n FROM orders"+where+" AND state IN ('Baru','Diterima','Diproses')",b,b).first(),
+    stmt("SELECT COUNT(*) AS n FROM orders"+where+" AND state IN ('Baru','Diterima','Diproses','Dibuat','Diantar','Siap diambil')",b,b).first(),
     list(`SELECT u.name,a.branch FROM attendance a JOIN users u ON u.email=a.email
       WHERE (a.branch=? OR ?='all') AND (?=1 OR a.email=?) AND departed IS NULL ORDER BY a.arrived`,b,b,+boss,user.email)
    ])
@@ -176,17 +204,32 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   }
   const [carts,orders,reports,shifts]=await Promise.all([
    list('SELECT * FROM carts'+where,b,b),
-   list('SELECT id,branch,source,'+(finance?"'' AS customer,'' AS phone,'' AS address":"customer,phone,address")+',service,items,total,state,created FROM orders'+where+" ORDER BY (state IN ('Baru','Diterima','Diproses')) DESC,id DESC LIMIT 150",b,b),
+   list('SELECT id,branch,source,'+(finance?"'' AS customer,'' AS phone,'' AS address":"customer,phone,address")+',service,items,total,state,created,tracking IS NOT NULL AS tracked,fee,method,reported,paid,received,note,proof_ref FROM orders'+where+" ORDER BY (state IN ('Baru','Diterima','Diproses','Dibuat','Diantar','Siap diambil')) DESC,id DESC LIMIT 150",b,b),
    list('SELECT * FROM reports'+where+' ORDER BY id DESC LIMIT 40',b,b),
    list("SELECT a.*,u.name FROM attendance a JOIN users u ON u.email=a.email WHERE (a.branch=? OR ?='all') AND (?=1 OR a.email=?) ORDER BY departed IS NULL DESC,a.id DESC LIMIT 100",b,b,+boss,user.email)
   ])
   return reply({carts,orders,reports,shifts,email:user.email})
  }
- if(action==='status'){
-  const next={Baru:'Diterima',Diterima:'Diproses',Diproses:'Selesai'}
-  check(Object.hasOwn(next,d.before)&&(d.state==='Batal'||next[d.before]===d.state),'Urutan status tidak sesuai.')
-  const result=await stmt("UPDATE orders SET state=? WHERE id=? AND branch=? AND state IN ('Baru','Diterima','Diproses') AND state=?",d.state,d.id,b,d.before).run()
-  check(result.meta.changes,'Pesanan sudah berubah.',409)
+ if(action==='fee'){
+  check(Number.isSafeInteger(d.fee)&&d.fee>=0&&d.fee<=9999999,'Masukkan ongkir dalam rupiah.')
+  const result=await stmt("UPDATE orders SET fee=? WHERE id=? AND branch=? AND tracking IS NOT NULL AND service='delivery' AND state='Diterima' AND fee IS NULL AND reported=0 AND paid=0",d.fee,d.id,b).run()
+  check(result.meta.changes,'Ongkir tidak bisa diubah. Periksa status dan pembayaran.',409)
+ }else if(action==='paid'||action==='reject'){
+  check(typeof d.ref==='string'&&d.ref.length===36,'Periksa bukti pembayaran terlebih dahulu.')
+  const update=action==='paid'?'paid=1':"reported=2,proof=NULL,proof_ref=NULL"
+  const result=await stmt(`UPDATE orders SET ${update} WHERE id=? AND branch=? AND tracking IS NOT NULL AND state='Diterima'
+   AND method='QRIS' AND total+fee=? AND paid=0 AND reported=1 AND proof_ref=?`,d.id,b,d.amount,d.ref).run()
+  check(result.meta.changes,'Bukti atau status pembayaran sudah berubah.',409)
+ }else if(action==='status'){
+  const o=await stmt('SELECT tracking IS NOT NULL AS tracked,service FROM orders WHERE id=? AND branch=?',d.id,b).first()
+  check(o,'Pesanan tidak ditemukan.',404)
+  const next=o.tracked?{Baru:'Diterima',Diterima:'Dibuat',Dibuat:o.service==='delivery'?'Diantar':'Siap diambil'}:{Baru:'Diterima',Diterima:'Diproses',Diproses:'Selesai'}
+  const cancel=d.state==='Batal'
+  check(cancel?['Baru','Diterima','Diproses','Dibuat','Diantar','Siap diambil'].includes(d.before):Object.hasOwn(next,d.before)&&next[d.before]===d.state,'Urutan status tidak sesuai.')
+  const result=await stmt(`UPDATE orders SET state=? WHERE id=? AND branch=? AND state=?
+    AND (?<>'Batal' OR (paid=0 AND reported<>1 AND received=0))
+    AND (? NOT IN ('Dibuat','Diantar','Siap diambil') OR (fee IS NOT NULL AND paid=1 AND reported=1))`,d.state,d.id,b,d.before,d.state,d.state).run()
+  check(result.meta.changes,'Periksa status, ongkir, dan metode pembayaran.',409)
  }else if(action==='shift'){
   if(d.start)await stmt('INSERT OR IGNORE INTO attendance(email,branch) VALUES(?,?)',user.email,b).run()
   else await stmt('UPDATE attendance SET departed=? WHERE email=? AND branch=? AND departed IS NULL',now,user.email,b).run()

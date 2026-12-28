@@ -123,8 +123,84 @@ async function checkAlerts(){
  finally{polling=false}
 }
 const transitions={Baru:['Terima','Diterima'],Diterima:['Proses','Diproses'],Diproses:['Selesai','Selesai']}
+const activeState=o=>!['Batal','Selesai'].includes(o.state)
+function ticketButtons(o){
+ const live=activeState(o),staff=me.branch!=='finance'
+ const delivery=o.service==='delivery'
+ const next=o.tracked?{Baru:['Terima','Diterima'],Diterima:['Mulai buat','Dibuat'],Dibuat:delivery?['Antar','Diantar']:['Siap diambil','Siap diambil']}[o.state]:transitions[o.state]
+ const cancel=live&&staff&&!o.paid&&o.reported!==1&&!o.received
+ const locked=o.tracked&&o.state==='Diterima'&&!o.paid
+ const amount=o.total+(o.fee||0)
+ const feeEdit=staff&&delivery&&o.tracked&&o.fee===null&&o.state==='Diterima'
+ const verify=live&&staff&&!o.paid&&o.reported===1
+ return `${o.note?'<p class="note">'+safe(o.note)+'</p>':''}
+ ${o.tracked?`<div class="bill-info">
+  <div class="row">Produk <b>${money(o.total)}</b></div>
+  ${delivery?'<div class="row">Ongkir <b>'+(o.fee===null?'Belum ditetapkan':money(o.fee))+'</b></div>':''}
+  ${feeEdit?`<form data-fee><input name="fee" required aria-label="Ongkir KS-${o.id}" inputmode="numeric" pattern="[0-9]{1,7}" maxlength="7" placeholder="Ongkir (Rp)" value="${o.fee??''}"><button>Simpan</button></form>`:''}
+  <p>${o.method||'Belum pilih metode'} · ${o.paid?'Lunas':o.reported===1?'Periksa dana masuk':o.reported===2?'Menunggu bukti baru':'Belum dibayar'}</p>
+  ${verify?'<button data-proof>Periksa bukti '+money(amount)+'</button>':''}
+  ${live&&!next?'<p>'+(o.received?'Pelanggan sudah menerima pesanan.':'Menunggu konfirmasi penerimaan pelanggan.')+'</p>':''}
+  ${locked?'<small>Pembuatan dimulai setelah dana masuk dikonfirmasi.</small>':''}
+ </div>`:''}
+ <div class="row ticket-total"><span>${o.tracked&&o.fee===null?'Subtotal produk':'Total pesanan'}</span><b>${money(amount)}</b></div>
+ ${staff&&(cancel||next)?'<div class="ticket-actions">'+(cancel?'<button data-status="Batal">Batal</button>':'')+(next?'<button class="primary" data-status="'+next[1]+'" '+(locked?'disabled':'')+'>'+next[0]+icon('arrow')+'</button>':'')+'</div>':''}`
+}
+function reviewProof(o){
+ run(async()=>{
+  const result=await api('proof',{id:o.id,branch:o.branch})
+  const dialog=document.createElement('dialog')
+  dialog.id='check-qr'
+  dialog.innerHTML='<div class="row"><h3>KS-'+o.id+' · '+money(o.total+o.fee)+'</h3><button class="circle" aria-label="Tutup">×</button></div><img alt="Bukti pembayaran QRIS"><p>Cocokkan nominal dan transaksi di akun penerima sebelum menyatakan lunas.</p><div class="row"><button data-choice="reject">Minta ulang</button><button class="primary" data-choice="paid">Dana diterima</button></div>'
+  const img=dialog.querySelector('img')
+  img.src=result.proof
+  el('team').append(dialog)
+  dialog.onclose=()=>dialog.remove()
+  dialog.onclick=e=>{
+   const btn=e.target.closest('button')
+   if(!btn)return
+   const action=btn.dataset.choice
+   if(!action)return dialog.close()
+   if(!confirm(action==='paid'?'Saldo QRIS sudah bertambah '+money(o.total+o.fee)+' untuk KS-'+o.id+'?':'Tolak bukti ini dan minta pelanggan mengunggah ulang?'))return
+   run(async()=>{
+    await api(action,{id:o.id,branch:o.branch,ref:result.proof_ref,amount:o.total+o.fee})
+    dialog.close()
+    notify(action==='paid'?'Pembayaran dikonfirmasi. Pesanan siap dibuat.':'Pelanggan diminta mengunggah ulang.')
+    await refresh(true)
+   })
+  }
+  dialog.showModal()
+ })
+}
+function processOrder(e){
+ const btn=e.type==='submit'?e.target.querySelector('button'):e.target.closest('[data-status],[data-proof]')
+ if(!btn)return
+ e.preventDefault()
+ const id=Number(btn.closest('[data-ticket]').dataset.ticket)
+ const o=data.orders.find(item=>item.id===id)
+ if(!o||busy)return
+ const body={id,branch:o.branch,before:o.state}
+ let action='status',message=body.state=btn.dataset.status
+ if(e.type==='submit'){
+  action='fee'
+  body.before=o.fee
+  body.fee=Number(e.target.elements.fee.value)
+  message='Ongkir '+money(body.fee)
+  if(!confirm('Tetapkan '+message+' untuk KS-'+id+'? Setelah disimpan, total langsung dikirim ke pelanggan dan tidak bisa diubah.'))return
+ }else if(btn.hasAttribute('data-proof')){
+  return reviewProof(o)
+ }else if(body.state==='Batal'&&!confirm('Batalkan pesanan KS-'+id+'?'))return
+ run(async()=>{
+  el('incoming').hidden=true
+  serial++
+  btn.disabled=true
+  try{
+   await api(action,body)
+   notify('KS-'+id+' · '+message)
+  }finally{btn.disabled=false;await refresh(true)}
+ })
+}
 function orderCard(o){
- const next=transitions[o.state]
  const phone=o.phone?.replace(/^0/,'62').replace(/^\+/,'')
  const service=o.service==='delivery'?'Antar':'Ambil sendiri'
  const items=JSON.parse(o.items)
@@ -143,14 +219,13 @@ function orderCard(o){
    ${o.address?'<p>'+safe(o.address)+'</p>':''}
   </div>
   <div class="meals">${rows}</div>
-  <div class="row ticket-total"><span>Total pesanan</span><b>${money(o.total)}</b></div>
-  ${next&&me.branch!=='finance'?'<div class="ticket-actions"><button data-status="Batal">Batal</button><button class="primary" data-status="'+next[1]+'">'+next[0]+icon('arrow')+'</button></div>':''}
+  ${ticketButtons(o)}
  </article>`
 }
 function orders(auto=false){
  const list=data.orders
- const tabs=['Aktif','Baru','Diterima','Diproses','Selesai','Batal']
- const matches=(o,t)=>t==='Aktif'?!!transitions[o.state]:o.state===t
+ const tabs=['Aktif','Baru','Diterima','Dibuat','Diantar','Siap diambil','Selesai','Batal']
+ const matches=(o,t)=>t==='Aktif'?activeState(o):(o.state==='Diproses'?'Dibuat':o.state)===t
  if(!auto||!el('queue')){
   view.innerHTML=`<div class="queue-toolbar">
     <div class="branch-list">${data.carts.map(badge).join('')}</div>
@@ -168,26 +243,8 @@ function orders(auto=false){
    const t=e.target.closest('[data-tab]')
    if(t){orderFilter=t.dataset.tab;orders(true)}
   }
-  el('queue').onclick=e=>{
-   const btn=e.target.closest('[data-status]')
-   if(!btn)return
-   const id=Number(btn.closest('[data-ticket]').dataset.ticket)
-   const o=data.orders.find(item=>item.id===id)
-   const state=btn.dataset.status
-   if(!o||busy||state==='Batal'&&!confirm('Batalkan pesanan KS-'+id+'?'))return
-   run(async()=>{
-    el('incoming').hidden=true
-    serial++
-    btn.disabled=true
-    try{
-     await api('status',{branch:o.branch,id,before:o.state,state})
-     notify('KS-'+id+' · '+state)
-    }finally{
-     btn.disabled=false
-     await refresh(true)
-    }
-   })
-  }
+  el('queue').onclick=processOrder
+  el('queue').onsubmit=processOrder
  }
  view.querySelector('.branch-list').innerHTML=data.carts.map(badge).join('')
  const tabsEl=el('queue-tabs')
@@ -204,12 +261,14 @@ function orders(auto=false){
  queue.querySelector('.empty')?.remove()
  filtered.forEach((o,i)=>{
   let card=prev.get(String(o.id))
-  if(!card||!card.classList.contains(o.state)){
+  const signature=[o.state,o.fee,o.method,o.reported,o.paid,o.received,o.proof_ref].join('|')
+  if(!card||card.dataset.signature!==signature){
    const tpl=document.createElement('template')
    tpl.innerHTML=orderCard(o)
    const next=tpl.content.firstElementChild
    card?.replaceWith(next)
    card=next
+   card.dataset.signature=signature
    card.style.setProperty('--index',Math.min(i,4))
   }
   if(card!==queue.children[i])queue.insertBefore(card,queue.children[i]||null)

@@ -146,7 +146,7 @@ async function refresh(auto=false){
  if(id!==serial)return
  if(auto&&JSON.stringify(data)===JSON.stringify(next))return
  data=next
- const active=data.active??data.orders.filter(o=>['Baru','Diterima','Diproses'].includes(o.state)).length
+ const active=data.active??data.orders.filter(o=>['Baru','Diterima','Diproses','Dibuat','Diantar','Siap diambil'].includes(o.state)).length
  el('bell').classList.toggle('pending',active>0)
  el('bell').title=active+' pesanan aktif'
  el('bell').setAttribute('aria-label',el('bell').title)
@@ -281,36 +281,5 @@ function report(r){
   text+=label+': '+v+'\n'
  }
  return text
-}
-function stock(showFirst=false){
- view.innerHTML='<div class="row">'+data.carts.map(badge).join('')+'</div><div id="editor" style="margin:18px 0"></div><h3>Riwayat stok</h3>'+
- (data.reports.map((r,i)=>'<details '+(showFirst&&!i?'open':'')+'><summary>'+r.kind+' · '+branches[r.branch]+' · '+date(r.created)+'</summary><pre>'+safe(report(r))+'</pre><a class="primary" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent(report(r))+'">Bagikan ke grup WhatsApp</a></details>').join('')||'Belum ada laporan.')
- if(me.branch==='finance')return
- if(branch==='all'){el('editor').textContent='Pilih satu gerobak untuk mengisi stok.';return}
- el('editor').innerHTML='<div class="row"><button id="Buka">Isi stok buka</button><button id="Tutup">Isi stok tutup</button></div><div id="sheet"></div>'
- for(const kind of ['Buka','Tutup']){
-  el(kind).disabled=!!data.carts[0].opened===(kind==='Buka')
-  el(kind).onclick=()=>{
-  if(!leave())return
-  el('sheet').innerHTML='<form class="panel enter" style="margin-top:14px"><h3>'+kind+' · '+branches[branch]+'</h3><p>'+(kind==='Buka'?'Isi jumlah awal. Tulis tanda strip bila tidak ada roti berjamur.':'Isi jumlah atau keterangan seperti aman, habis, atau beli.')+'</p>'+
-  Object.entries(me.materials[kind]).map(([group,fields])=>'<h3 style="margin-top:20px">'+group+'</h3><div class="fields">'+fields.map(field=>{
-   const key=group+' · '+field
-   return '<label>'+field+(['Gas','Daging'].includes(group)?'<select required name="'+key+'"><option value="">Pilih kondisi</option><option>Masih banyak</option><option>Setengah lagi</option><option>Sedikit lagi</option><option>Habis total</option></select>':'<input required name="'+key+'" '+(kind==='Buka'&&group!=='Pemeriksaan'?'inputmode="numeric" pattern="[0-9]{1,6}"':'maxlength="100" pattern=".*\\S.*"')+'>')+'</label>'
-  }).join('')+'</div>').join('')+'<button class="primary">Simpan dan '+kind.toLowerCase()+' gerobak</button></form>'
-  const f=el('sheet').firstChild
-  f.oninput=()=>f.dataset.dirty='1'
-  f.onsubmit=e=>{
-   e.preventDefault()
-   if(!confirm(kind+' '+branches[branch]+' dan simpan laporan?'))return
-   run(async()=>{
-    await api('stock',{branch,kind,stock:Object.fromEntries(new FormData(f))})
-    delete f.dataset.dirty
-    await refresh()
-    stock(true)
-    notify('Laporan tersimpan. Pilih grup saat membagikan.')
-   })
-  }
-  }
- }
 }
 run(async()=>{try{await boot()}catch(e){if(e.message!=='Masuk kembali untuk melanjutkan.')throw e}})

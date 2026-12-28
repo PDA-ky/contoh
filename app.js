@@ -231,7 +231,7 @@ function drawBag(){
   $('#address').hidden=!delivery
   form.elements.address.required=delivery
   $('#summary').textContent=(delivery?'Subtotal menu ':'Total ')+money(sum)
-  $('#help').textContent=(delivery?'Ongkir belum termasuk. ':'')+'Tunggu konfirmasi gerobak sebelum membayar.'
+  $('#help').textContent=(delivery?'Ongkir belum termasuk. ':'')+(delivery?'Tunggu ongkir dari gerobak.':'Bayar dengan QRIS setelah gerobak menerima permintaan.')
   $('#fail').textContent=''
   if(location.protocol==='file:'){
     $('#help').textContent+=' Buka situs lewat server untuk mengirim, atau salin dan bagikan pesanan ini.'
@@ -411,6 +411,18 @@ form.onsubmit=async e=>{
     const response=await fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(12000)})
     const result=await response.json()
     if(!response.ok){$('#fail').textContent=result.error||'Pesanan belum tersimpan.';return}
+    if(result.key){
+      try{
+        const recent=JSON.parse(localStorage.getItem('syabab.receipts')||'[]')
+        recent.unshift({number:result.number,key:result.key})
+        localStorage.setItem('syabab.receipts',JSON.stringify(recent.slice(0,8)))
+      }catch{}
+      basket={}
+      save()
+      form.reset()
+      location.assign('/bayar#'+result.key)
+      return
+    }
     $('#bagTitle').textContent=result.preview?'Simulasi selesai':'Pesanan tercatat'
     $('#success h3').textContent=result.number
     const detail=branches[selected]+' • '+money(result.total)+(data.service==='delivery'?' di luar ongkir':'')
@@ -466,7 +478,18 @@ if(cloudflarePages||location.hostname.endsWith('kebabsyabab.my.id')){
   }
   showAvailability()
   setInterval(showAvailability,30000)
-  $('#localNotice').textContent='Pesanan akan dibuka di WhatsApp gerobak sesuai pilihanmu.'
+  $('#localNotice').textContent='Pesanan dibuat setelah pembayaran QRIS dikonfirmasi.'
+  $('#send').firstChild.textContent='Kirim permintaan '
+  try{
+    const latest=JSON.parse(localStorage.getItem('syabab.receipts')||'[]')[0]
+    if(/^[0-9a-f]{64}$/.test(latest?.key)){
+      const link=document.createElement('a')
+      link.href='/bayar#'+latest.key
+      link.textContent='Lihat status pesanan terakhir ↗'
+      link.style.cssText='display:block;padding:12px 0;text-align:center;font-weight:650;text-decoration:underline'
+      form.before(link)
+    }
+  }catch{}
   $('#localNotice').hidden=false
 }
 
