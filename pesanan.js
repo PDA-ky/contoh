@@ -130,13 +130,14 @@ function ticketButtons(o){
  const next=o.tracked?{Baru:['Terima','Diterima'],Diterima:['Mulai buat','Dibuat'],Dibuat:delivery?['Antar','Diantar']:['Siap diambil','Siap diambil']}[o.state]:transitions[o.state]
  const cancel=live&&staff&&!o.paid&&o.reported!==1&&!o.received
  const locked=o.tracked&&o.state==='Diterima'&&!o.paid
- const amount=o.total+(o.fee||0)
+ const amount=o.total+(o.fee||0)+(o.pay_code||0)
  const feeEdit=staff&&delivery&&o.tracked&&o.fee===null&&o.state==='Diterima'
  const verify=live&&staff&&!o.paid&&o.reported===1
  return `${o.note?'<p class="note">'+safe(o.note)+'</p>':''}
  ${o.tracked?`<div class="bill-info">
   <div class="row">Produk <b>${money(o.total)}</b></div>
   ${delivery?'<div class="row">Ongkir <b>'+(o.fee===null?'Belum ditetapkan':money(o.fee))+'</b></div>':''}
+  ${o.pay_code?'<div class="row">Kode unik <b>+'+money(o.pay_code)+'</b></div>':''}
   ${feeEdit?`<form data-fee><input name="fee" required aria-label="Ongkir KS-${o.id}" inputmode="numeric" pattern="[0-9]{1,7}" maxlength="7" placeholder="Ongkir (Rp)" value="${o.fee??''}"><button>Simpan</button></form>`:''}
   <p>${o.method||'Belum pilih metode'} · ${o.paid?'Lunas':o.reported===1?'Periksa dana masuk':o.reported===2?'Menunggu bukti baru':'Belum dibayar'}</p>
   ${verify?'<button data-proof>Periksa bukti '+money(amount)+'</button>':''}
@@ -151,9 +152,16 @@ function reviewProof(o){
   const result=await api('proof',{id:o.id,branch:o.branch})
   const dialog=document.createElement('dialog')
   dialog.id='check-qr'
-  dialog.innerHTML='<div class="row"><h3>KS-'+o.id+' · '+money(o.total+o.fee)+'</h3><button class="circle" aria-label="Tutup">×</button></div><img alt="Bukti pembayaran QRIS"><p>Cocokkan nominal dan transaksi di akun penerima sebelum menyatakan lunas.</p><div class="row"><button data-choice="reject">Minta ulang</button><button class="primary" data-choice="paid">Dana diterima</button></div>'
+  dialog.innerHTML='<div class="row"><h3>KS-'+o.id+' · '+money(o.total+o.fee+(o.pay_code||0))+'</h3><button class="circle" aria-label="Tutup">×</button></div><img alt="Bukti pembayaran QRIS"><p>Cocokkan nominal dan transaksi di akun penerima sebelum menyatakan lunas.</p><div class="row"><button data-choice="reject">Minta ulang</button><button class="primary" data-choice="paid">Lunas &amp; buat</button></div>'
   const img=dialog.querySelector('img')
-  img.src=result.proof
+  if(result.proof.startsWith('data:application/pdf;base64,')){
+   const file=document.createElement('a')
+   file.download='Bukti-KS-'+o.id+'.pdf'
+   file.href=result.proof
+   file.className='proof-file'
+   file.textContent='Unduh bukti PDF ↓'
+   img.replaceWith(file)
+  }else img.src=result.proof
   el('team').append(dialog)
   dialog.onclose=()=>dialog.remove()
   dialog.onclick=e=>{
@@ -161,11 +169,11 @@ function reviewProof(o){
    if(!btn)return
    const action=btn.dataset.choice
    if(!action)return dialog.close()
-   if(!confirm(action==='paid'?'Saldo QRIS sudah bertambah '+money(o.total+o.fee)+' untuk KS-'+o.id+'?':'Tolak bukti ini dan minta pelanggan mengunggah ulang?'))return
+   if(!confirm(action==='paid'?'Saldo QRIS sudah bertambah '+money(o.total+o.fee+(o.pay_code||0))+' untuk KS-'+o.id+'? Pesanan akan langsung masuk tahap pembuatan.':'Tolak bukti ini dan minta pelanggan mengunggah ulang?'))return
    run(async()=>{
-    await api(action,{id:o.id,branch:o.branch,ref:result.proof_ref,amount:o.total+o.fee})
+    await api(action,{id:o.id,branch:o.branch,ref:result.proof_ref,amount:o.total+o.fee+(o.pay_code||0)})
     dialog.close()
-    notify(action==='paid'?'Pembayaran dikonfirmasi. Pesanan siap dibuat.':'Pelanggan diminta mengunggah ulang.')
+    notify(action==='paid'?'Pembayaran berhasil · KS-'+o.id+' sedang dibuat.':'Pelanggan diminta mengunggah ulang.')
     await refresh(true)
    })
   }
@@ -186,7 +194,7 @@ function processOrder(e){
   body.before=o.fee
   body.fee=Number(e.target.elements.fee.value)
   message='Ongkir '+money(body.fee)
-  if(!confirm('Tetapkan '+message+' untuk KS-'+id+'? Setelah disimpan, total langsung dikirim ke pelanggan dan tidak bisa diubah.'))return
+  if(!confirm('Tetapkan '+message+' untuk KS-'+id+'? Setelah ditambah kode unik Rp100–999, total dikirim ke pelanggan dan tidak bisa diubah.'))return
  }else if(btn.hasAttribute('data-proof')){
   return reviewProof(o)
  }else if(body.state==='Batal'&&!confirm('Batalkan pesanan KS-'+id+'?'))return
@@ -261,7 +269,7 @@ function orders(auto=false){
  queue.querySelector('.empty')?.remove()
  filtered.forEach((o,i)=>{
   let card=prev.get(String(o.id))
-  const signature=[o.state,o.fee,o.method,o.reported,o.paid,o.received,o.proof_ref].join('|')
+  const signature=[o.state,o.fee,o.pay_code,o.method,o.reported,o.paid,o.received,o.proof_ref].join('|')
   if(!card||card.dataset.signature!==signature){
    const tpl=document.createElement('template')
    tpl.innerHTML=orderCard(o)

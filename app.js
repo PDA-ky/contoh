@@ -231,7 +231,7 @@ function drawBag(){
   $('#address').hidden=!delivery
   form.elements.address.required=delivery
   $('#summary').textContent=(delivery?'Subtotal menu ':'Total ')+money(sum)
-  $('#help').textContent=(delivery?'Ongkir belum termasuk. ':'')+(delivery?'Tunggu ongkir dari gerobak.':'Bayar dengan QRIS setelah gerobak menerima permintaan.')
+  $('#help').textContent=(delivery?'Ongkir ditentukan gerobak. ':'')+'Total QRIS akan ditambah kode unik Rp100–999. Periksa total akhir sebelum membayar.'
   $('#fail').textContent=''
   if(location.protocol==='file:'){
     $('#help').textContent+=' Buka situs lewat server untuk mengirim, atau salin dan bagikan pesanan ini.'

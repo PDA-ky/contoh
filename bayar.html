@@ -61,19 +61,49 @@ footer a{display:inline-block;margin:5px 14px 5px 0}
 .merchant{font-weight:650}
 .upload{margin-top:20px;text-align:left;background:#fff5de;padding:16px;border-radius:15px}
 .upload small{display:block;margin-top:6px}
-.upload input{width:100%;font:inherit;margin-top:12px}
-.upload input::file-selector-button{border:none;border-radius:18px;background:#ffce33;padding:11px;font:inherit;cursor:pointer}
+.pick{position:relative;display:flex;gap:9px;align-items:center;justify-content:center;cursor:pointer;margin:13px 0 0;border-radius:15px;border:1.5px dashed #bc792d;font-weight:600;font-size:15px;background:#fffdf9;padding:14px;min-height:50px}
+.pick:focus-within{outline:3px solid #176dd9}
+.pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.payment .pay-box{padding:0;border:0}
+.payment .btn{color:#07644c;background:#ecf8f0}
+@media(max-width:760px){.grid.checkout>div{display:contents}.checkout .box{width:100%}.checkout .journey{order:5}.checkout .bill{padding-bottom:8px}.checkout .hero b{font-size:22px;line-height:1.1}.checkout .hero p{font-size:14px}.checkout .hero,.checkout .bill{margin-bottom:10px}}
 #preview{width:100%;max-height:250px;object-fit:contain;margin-top:12px}
 #problem{color:#a42616}
 .grid{animation:enter .4s ease-out backwards}
 @keyframes enter{from{opacity:0;transform:translateY(9px)}}
 @media(max-width:760px){.grid{display:flex;flex-direction:column;gap:0}.grid>div{width:100%}header{padding:15px 0}header img{width:138px}header a{font-size:14px}.product{font-size:14px}.product img{width:38px;height:38px}.box{border-radius:20px}ol{gap:7px}li{font-size:14px}}
+#qr{width:min(100%,320px);margin:10px auto;border-radius:16px;box-shadow:0 5px 18px #6732070d;border:1px solid #ecdfc6}
+#qr:not([hidden]){display:block}
+.total{background:#341911;color:#fff;border-radius:16px;padding:16px;font-size:17px}
+.total b{font-size:clamp(21px,3vw,27px);white-space:nowrap}
+mark{background:#ffce33;color:#341911;padding:0 4px;border-radius:6px;margin-left:1px}
+.pay-box{padding-top:18px}
+.pay-box h3{font-size:23px;letter-spacing:-.04em}
+.merchant{font-weight:500;margin-top:0;font-size:15px}
+.tools{display:flex;gap:8px;margin:13px 0;align-items:center}
+.tools>*{flex:1;display:grid;place-items:center;min-height:46px;border-radius:28px;padding:9px 4px;font:600 14px Outfit,sans-serif;background:#ffce33;color:#32170f;margin:0;text-decoration:none}
+.tools button{background:#fff6de;border:1px solid #f3d796}
+summary{cursor:pointer;font-size:14px;color:#85503c;padding:6px}
+#file-name{font-size:14px;overflow-wrap:anywhere}
+#paid-pop{position:fixed;top:max(16px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(425px,94%);color:white;background:#07553e;box-shadow:0 12px 50px #34200f40;z-index:10;border-radius:24px;padding:18px;align-items:center;gap:14px;pointer-events:none}
+#paid-pop:not([hidden]){display:flex;animation:paid-in .55s cubic-bezier(.21,1.4,.4,1),paid-out .35s 4.3s forwards}
+#paid-pop svg{flex:none}
+#paid-pop b{font-size:20px}
+#paid-detail{color:#d4ffeb;display:block}
+#paid-pop path{stroke-dasharray:36;animation:tick .48s .24s backwards}
+#paid-pop i{position:absolute;left:42px;top:46%;width:7px;height:10px;border-radius:2px}
+@keyframes tick{from{stroke-dashoffset:36}}
+@keyframes paid-in{from{opacity:0;transform:translate(-50%,-50%) scale(.9)}}
+@keyframes paid-out{to{opacity:0;transform:translate(-50%,-16%)}}
+@media(max-width:400px){.total{padding:12px;font-size:15px}.total b{font-size:20px}.tools>*{font-size:13px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<script src="/bayar.js" defer></script>
+<script src="/assets/qr.js" defer></script>
+<script src="/bayar.js?v=2" defer></script>
 </head>
 <body>
 <header><a href="/"><img src="/assets/logo.webp" alt="Kebab Syabab"></a><a href="/menu">Kembali ke menu ↗</a></header>
+<div id="paid-pop" role="status" hidden><svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><circle cx="24" cy="24" r="23" fill="#ffce33"/><path d="M14 24l7 7 14-15" fill="none" stroke="#193d2c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Pembayaran berhasil!</b><small id="paid-detail"></small></div></div>
 <main><h1>Pesanan <em id="number">kamu</em></h1><div id="message" role="status"></div><div id="order-view">Memeriksa pesanan…</div></main>
 <footer><div id="recent"></div><p class="muted">Simpan tautan pribadi ini untuk memantau pesanan. Jangan bagikan kepada orang lain.</p></footer>
 </body>
