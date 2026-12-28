@@ -27,6 +27,7 @@ const form=$('#order'), bag=$('#bag'), custom=$('#custom')
 const storage='syabab.order.v2'
 let basket={}, selected='', notification, ticket
 const branchInventory=new Map()
+const stockForSelected=()=>branchInventory.get(selected)?.opening?.remaining
 function menuAvailability(){
  const site=branchInventory.get(selected)
  for(const btn of all('.grid article button')){
@@ -34,6 +35,13 @@ function menuAvailability(){
   const unavailable=site&&(!site.opened||!site.opening?.products?.[group])
   btn.disabled=!!unavailable
   btn.textContent=unavailable?(site.opened?'Stok habis':'Gerobak tutup'):'Racik +'
+  const card=btn.closest('article')
+  let label=card.querySelector('.menu-stock')
+  if(!label){label=document.createElement('small');label.className='menu-stock';card.querySelector('h3').after(label)}
+  const remaining=site?.opening?.remaining
+  const variants=menu.filter(row=>row.group===group)
+  const available=remaining?Math.max(...variants.map(row=>availableServings(row,remaining))):null
+  label.textContent=remaining?(group==='kebab'?'Mini '+(remaining['Tortila · Mini']||0)+' · Sedang '+(remaining['Tortila · Sedang']||0)+' · Besar '+(remaining['Tortila · Besar']||0):'Stok tersedia '+available):''
  }
 }
 function basketShortage(items){

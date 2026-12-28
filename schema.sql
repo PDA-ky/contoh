@@ -50,13 +50,14 @@ ALTER TABLE orders ADD COLUMN stock_use TEXT;
 CREATE INDEX IF NOT EXISTS orders_opening ON orders(opening_id);
 CREATE INDEX IF NOT EXISTS reports_by_shift ON reports(branch,kind,id);
 CREATE TABLE IF NOT EXISTS stock_receipts(purchase_id INTEGER PRIMARY KEY REFERENCES purchases(id),opening_id INTEGER REFERENCES reports(id),item TEXT NOT NULL,quantity INTEGER NOT NULL CHECK(quantity>0));
+CREATE TABLE IF NOT EXISTS inventory_adjustments(id TEXT PRIMARY KEY,branch TEXT NOT NULL,opening_id INTEGER NOT NULL REFERENCES reports(id),item TEXT NOT NULL,delta INTEGER NOT NULL,author TEXT NOT NULL,created INTEGER NOT NULL DEFAULT(unixepoch()));
 
 -- Online requests reserve available units. Only paid sales consume physical units.
 CREATE VIEW IF NOT EXISTS inventory_balance AS
 SELECT r.branch,r.id AS opening_id,json_extract(entry.value,'$[0]') AS item,
-  CAST(json_extract(entry.value,'$[1]') AS INTEGER) + coalesce((SELECT sum(quantity) FROM stock_receipts WHERE opening_id=r.id AND item=json_extract(entry.value,'$[0]')),0) -
+  CAST(json_extract(entry.value,'$[1]') AS INTEGER) + coalesce((SELECT sum(quantity) FROM stock_receipts WHERE opening_id=r.id AND item=json_extract(entry.value,'$[0]')),0) + coalesce((SELECT sum(delta) FROM inventory_adjustments WHERE opening_id=r.id AND item=json_extract(entry.value,'$[0]')),0) -
     coalesce(sum(json_extract(o.stock_use,'$.'||json_extract(entry.value,'$[0]'))),0) AS remaining,
-  CAST(json_extract(entry.value,'$[1]') AS INTEGER) + coalesce((SELECT sum(quantity) FROM stock_receipts WHERE opening_id=r.id AND item=json_extract(entry.value,'$[0]')),0) -
+  CAST(json_extract(entry.value,'$[1]') AS INTEGER) + coalesce((SELECT sum(quantity) FROM stock_receipts WHERE opening_id=r.id AND item=json_extract(entry.value,'$[0]')),0) + coalesce((SELECT sum(delta) FROM inventory_adjustments WHERE opening_id=r.id AND item=json_extract(entry.value,'$[0]')),0) -
     coalesce(sum(json_extract(o.stock_use,'$.'||json_extract(entry.value,'$[0]'))) FILTER (WHERE o.paid=1),0) AS physical
 FROM carts c
 JOIN reports r ON r.id=(SELECT max(id) FROM reports WHERE branch=c.branch AND kind='Buka')

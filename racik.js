@@ -181,13 +181,13 @@ function sauceMotion(){
 const toastTiles=['bakar','biasa','tengah','roti','coklat','stroberi','pandan','srikaya','nanas','beri','keju','kacang']
 function toastCrop(key){
   const i=toastTiles.indexOf(key),row=Math.floor(i/2)
-  const [y,h]=[[18,110],[139,79],[236,86],[334,75],[421,79],[511,78]][row]
-  return [i%2*328,y,328,h]
+  const [y,h]=[[35,219],[278,158],[473,171],[668,150],[843,157],[1023,155]][row]
+  return [i%2*656,y,656,h]
 }
 function toastSprite(key){
   if(key==='mentega')return '<span class="butter-glaze"></span>'
   const [x,y,w,h]=toastCrop(key)
-  return '<span aria-hidden="true" class="cutout art-'+key+'" style="aspect-ratio:'+w+'/'+h+';background-image:url(assets/lapis-racik.webp);background-size:200% '+60000/h+'%;background-position:'+x*100/w+'% '+y*100/(600-h)+'%"></span>'
+  return '<span aria-hidden="true" class="cutout art-'+key+'" style="aspect-ratio:'+w+'/'+h+';background-image:url(assets/lapis.webp);background-size:200% '+119900/h+'%;background-position:'+x*100/w+'% '+y*100/(1199-h)+'%"></span>'
 }
 function spreadingTool(key){
   // Dry toppings fall onto the toast. The same timing drives the knife and jam reveal.
@@ -301,11 +301,12 @@ function mixGroup(title,options,active,change,id){
   field.className='mix-options'
   field.innerHTML='<legend>'+title+'</legend><div class="option-grid"></div>'
   const grid=field.lastElementChild
-  for(const [value,label,sub,icon] of options){
+  for(const [value,label,sub,icon,unavailable] of options){
     const el=document.createElement('label')
     el.innerHTML='<input type="radio" name="'+id+'">'+(icon?sprite(icon):'')+'<span>'+label+(sub?'<small>'+sub+'</small>':'')+'</span>'
     const input=el.firstChild
     input.checked=value===active
+    input.disabled=!!unavailable
     input.onchange=()=>{
       const focused=document.activeElement===input
       change(value)
@@ -953,6 +954,7 @@ function customize(d,editCode){
   note.placeholder=recipe(options[0]).sweet?'Misalnya, panggang lebih garing':'Misalnya, sausnya dipisah'
   photo.src=asset(d.id)
   let row=previous?catalog.get(previous.baseCode||editCode)||previous:options[0]
+  if(!previous&&stockForSelected())row=options.find(option=>availableServings(option,stockForSelected())>0)||row
   const bandung=d.id==='bakar'
   let floors,side,linked
   function initFloors(){
@@ -1122,13 +1124,15 @@ function customize(d,editCode){
     if(bandung)renderBandung()
     const spec=recipe(row)
     if(!bandung){
-      const variants=options.map(r=>{
+    const available=stockForSelected()
+    const variants=options.map(r=>{
         const base=recipe(r)
         let icon=spec.sweet?base.flavor:null
         if(d.id==='burger')icon=base.protein
         if(d.id==='omelet')icon=base.protein.length?['daging','telur']:'telur'
         if(d.id!=='kebab'&&r.variant.includes('Komplit'))icon=['keju','daging']
-        return [r,r.variant,money(r.price),icon]
+        const count=availableServings(r,available)
+        return [r,r.variant,money(r.price)+(count===null?'':' · '+count+' tersedia'),icon,count===0]
       })
       const title=spec.sweet?'Rasa':d.id==='kebab'?'Ukuran':'Varian'
       box.append(mixGroup(title,variants,row,selectRow,'flavors'))
@@ -1272,4 +1276,3 @@ function customize(d,editCode){
   box.scrollTop=0
   motion.pour(activeSauces().slice(-1))
 }
-

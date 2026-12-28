@@ -167,4 +167,8 @@ function stockShortage(items,remaining){
   }
   return null
 }
-if(typeof module!=='undefined')module.exports={menu,branches,resolveItem,stockIngredients,stockShortage}
+function availableServings(row,remaining){
+  if(!remaining)return null
+  return Math.max(0,Math.min(...stockIngredients(row).map(key=>Number(remaining[key])||0)))
+}
+if(typeof module!=='undefined')module.exports={menu,branches,resolveItem,stockIngredients,stockShortage,availableServings}

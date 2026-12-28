@@ -137,6 +137,7 @@ function pos(){
   const group=start.group,layered=group==='bakar'
   const variants=menu.filter(r=>r.group===group)
   let row=layered?bandungRow(recipe(start).fillings):catalog.get(start.baseCode||start.code)
+  if(!editing)row=variants.find(option=>availableServings(option,inventory()?.remaining)>0)||row
   let picks=start.picks||recipe(row).defaults,n=cart[editing]||1
   let separate=layered&&row.fillings[0].join()!==row.fillings[1].join()
   dialog.innerHTML=`<div class="custom-head">${picture(group)}<div><h3 id="custom-title">${row.kind}</h3><small id="price"></small></div><button class="circle" id="dismiss" aria-label="Tutup">×</button></div>
@@ -145,7 +146,7 @@ function pos(){
    <div class="custom-foot">${qty(n,'jumlah')}<button id="add-food" class="primary"></button></div>`
   el('kitchen').value=start.note||''
   el('dismiss').onclick=closeSheet
-  const option=(attr,value,label,on,price)=>'<button '+attr+'="'+value+'" aria-pressed="'+on+'">'+label+(price?'<small>'+price+'</small>':'')+'</button>'
+  const option=(attr,value,label,on,price,disabled=false)=>'<button '+attr+'="'+value+'" aria-pressed="'+on+'"'+(disabled?' disabled':'')+'>'+label+(price?'<small>'+price+'</small>':'')+'</button>'
   const block=(label,html)=>'<div class="option-group"><b>'+label+'</b><div>'+html+'</div></div>'
   function paint(){
    const spec=recipe(row)
@@ -154,7 +155,10 @@ function pos(){
     const floor=i=>block((i?'Isian bawah':'Isian atas')+' · pilih 1 atau 2 rasa',bandungFlavors.map(f=>option('data-floor',i+'-'+f.key,parts[f.key],row.fillings[i].includes(f.key),f.price>18000?'+5 rb':'')).join(''))
     html=floor(0)+block('Lapisan bawah',option('data-separate',0,'Sama dengan atas',!separate)+option('data-separate',1,'Beda rasa',separate))+(separate?floor(1):'')+'<small>Keju atau kacang cukup tambah Rp5.000 sekali per roti.</small>'
    }else{
-    html=block(group==='kebab'?'Ukuran':spec.sweet?'Rasa':'Varian',variants.map(r=>option('data-variant',r.code,r.variant,r.code===row.code,money(r.price))).join(''))
+    html=block(group==='kebab'?'Ukuran':spec.sweet?'Rasa':'Varian',variants.map(r=>{
+     const count=availableServings(r,inventory()?.remaining)
+     return option('data-variant',r.code,r.variant,r.code===row.code,money(r.price)+(count===null?'':' · '+count+' tersedia'),count===0)
+    }).join(''))
    }
    if(group==='kebab'){
     html+=block('Protein',[['daging','Daging'],['telur','Telur'],['daging.telur','Keduanya']].map(([v,label])=>option('data-protein',v,label,picks.filter(k=>spec.protein.includes(k)).join('.')===v,v.includes('.')&&!spec.included.includes('telur')?'+4 rb':'')).join(''))

@@ -260,6 +260,16 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
  check(!finance||['data','operations','shift','targets'].includes(action),'Akses baca saja.',403)
  check(branches.includes(b)||(boss&&b==='all'&&['data','operations'].includes(action)))
  check(!user||boss||user.branch===b,'Gerobak tidak sesuai.',403)
+ if(action==='adjustStock'){
+  check(!finance&&d.item==='Protein · Telur'&&Number.isSafeInteger(d.delta)&&Math.abs(d.delta)===1&&typeof d.id==='string'&&/^[a-f0-9-]{36}$/.test(d.id),'Perubahan stok tidak valid.')
+  const result=await stmt("INSERT INTO inventory_adjustments(id,branch,opening_id,item,delta,author) SELECT ?,b.branch,b.opening_id,b.item,?,? FROM inventory_balance b JOIN carts c ON c.branch=b.branch WHERE b.branch=? AND b.item=? AND c.opened=1 AND b.remaining+?>=0 ON CONFLICT(id) DO NOTHING",d.id,d.delta,user.name,b,d.item,d.delta).run()
+  if(!result.meta.changes){
+   const existing=await stmt('SELECT id FROM inventory_adjustments WHERE id=? AND branch=?',d.id,b).first()
+   check(existing,'Stok telur tidak cukup atau gerobak tutup.',409)
+  }
+  const row=await stmt('SELECT remaining FROM inventory_balance WHERE branch=? AND item=?',b,d.item).first()
+  return reply({remaining:row?.remaining||0})
+ }
  if(action==='targets'){
   if(d.values){
    check(boss,'Hanya pengelola yang dapat mengatur batas aman.',403)

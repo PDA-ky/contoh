@@ -168,3 +168,4 @@ body:has(#custom[open]){overflow:hidden}
  .shell:has(#register) .bar{margin-block:13px}
  .product .dish-photo{aspect-ratio:1.42}
 }
+#team .option-group button:disabled{opacity:.52;cursor:not-allowed;background:#ecefec;color:#68746e}

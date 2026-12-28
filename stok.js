@@ -61,6 +61,7 @@ function stock(showFirst=false,edit){
    <small>${startLabel(c)}</small>
    ${shiftButtons(c,one)}</div>`
  }).join('')}</div>
+ ${admin?'<div class="stock-adjustments">'+data.carts.filter(c=>c.opened&&c.opening?.remaining).map(c=>'<section class="tile egg-adjust"><div><b>Telur · '+shortBranch(c.branch)+'</b><small>Sisa tersedia '+(c.opening.remaining['Protein · Telur']||0)+' butir</small></div><div class="stock-step"><button type="button" data-egg="-1" data-branch="'+c.branch+'" aria-label="Kurangi stok telur '+shortBranch(c.branch)+'">−</button><strong>'+(c.opening.remaining['Protein · Telur']||0)+'</strong><button type="button" data-egg="1" data-branch="'+c.branch+'" aria-label="Tambah stok telur '+shortBranch(c.branch)+'">+</button></div></section>').join('')+'</div>':''}
  <div id="sheet"></div>
  ${one&&['finance','all'].includes(me.branch)?'<details id="stock-limits" class="tile"><summary>Atur batas aman roti dan tortila</summary><div></div></details>':''}
  <div class="row history-head"><h3>Riwayat stok</h3><div id="stock-tabs">${['Semua','Buka','Tutup'].map((v,i)=>'<button aria-pressed="'+(!i)+'">'+v+'</button>').join('')}</div></div>
@@ -87,6 +88,11 @@ function stock(showFirst=false,edit){
   history(btn.textContent)
  }
  history('Semua')
+ for(const button of view.querySelectorAll('[data-egg]'))button.onclick=()=>run(async()=>{
+  await api('adjustStock',{branch:button.dataset.branch,item:'Protein · Telur',delta:Number(button.dataset.egg),id:crypto.randomUUID()})
+  await refresh()
+  notify('Stok telur '+shortBranch(button.dataset.branch)+' diperbarui.')
+ })
  const limits=el('stock-limits')
  if(limits)limits.ontoggle=async()=>{
   if(!limits.open||limits.dataset.loaded)return

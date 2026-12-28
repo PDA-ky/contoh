@@ -297,3 +297,5 @@
  100%{clip-path:inset(0);translate:0 0}
 }
 @keyframes butter-melt{from{scale:.15 .3;opacity:0}to{scale:1;opacity:1}}
+.option-grid label:has(input:disabled){opacity:.52;cursor:not-allowed}
+.option-grid label:has(input:disabled) small{color:#8d3d2d}

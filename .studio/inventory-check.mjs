@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import {onRequest} from '../functions/api/[action].js'
-import {resolveItem, stockIngredients, stockShortage} from '../menu.js'
+import {resolveItem, stockIngredients, stockShortage, availableServings} from '../menu.js'
 
 const db=new DatabaseSync(':memory:')
 db.exec(readFileSync('schema.sql','utf8'))
@@ -49,6 +49,17 @@ assert.deepEqual(ingredients('bandung-coklat.keju/pandan~putih'),['Roti · Bandu
 await request('pos',basket({'burger-telur-abon':1}),409)
 await open('aphen')
 await open(branch)
+assert.equal(availableServings(resolveItem('roti-bulat-coklat'),(await current()).remaining),2)
+assert.equal(availableServings(resolveItem('kebab-kecil'),(await current()).remaining),1)
+assert.equal(availableServings(resolveItem('kebab-sedang'),(await current()).remaining),2)
+assert.equal(availableServings(resolveItem('kebab-besar'),(await current()).remaining),3)
+assert.equal(availableServings(resolveItem('omelet-abon'),(await current()).remaining),3)
+const adjustment={branch,item:egg,delta:-1,id:crypto.randomUUID()}
+await request('adjustStock',adjustment)
+await request('adjustStock',adjustment)
+assert.equal((await current()).remaining[egg],2)
+await request('adjustStock',{branch,item:egg,delta:1,id:crypto.randomUUID()})
+assert.equal((await current()).remaining[egg],3)
 assert.equal(purchase('Roti Burger'),undefined)
 const shared={'burger-telur-abon':1,'roti-bulat-coklat':2}
 assert.equal(stockShortage(shared,initial),bun)
