@@ -29,14 +29,37 @@ function stockImage(group,label){
  else img='<svg viewBox="0 0 24 24"><path d="'+(supplyArt[label]||supplyArt[group]||shapes.Stok)+'"/></svg>'
  return '<span class="stock-img" aria-hidden="true">'+img+'</span>'
 }
-function stock(showFirst=false){
+const timeWib=seconds=>new Date((seconds+25200)*1000).toISOString().slice(11,19)+' WIB'
+function startLabel(c){
+ if(!c.opening)return c.opened?'Jam buka belum dicatat':'Belum buka hari ini'
+ return c.opening.today?'Buka hari ini · '+timeWib(c.opening.at):'Buka sejak '+date(c.opening.at)
+}
+function shiftButtons(c,one=false){
+ if(me.branch==='finance')return ''
+ const button=(action,label)=>'<button type="button" class="'+(action==='Tutup'?'stop-shift':'primary')+'" '+(one?'id="'+action+'" ':'')+'data-page="Stok" data-branch="'+c.branch+'" data-sheet="'+action+'" aria-label="'+label+' · '+shortBranch(c.branch)+'">'+label+'</button>'
+ const record=!c.opening?button('Buka',c.opened?'Catat buka sekarang':'Buka'):!c.opened?button('Buka','Buka'):!c.opening.entries.length?button('Isi','Isi stok buka'):''
+ return '<div class="shift-actions">'+record+(c.opened?button('Tutup','Tutup'):'')+'</div>'
+}
+function openingBoard(){
+ return '<div class="stock-today">'+data.carts.map(c=>{
+  const rows=c.opening?.entries||[]
+  const chips=rows.filter(([k])=>!k.startsWith('Pemeriksaan')).map(([k,v])=>{
+   const [g,l]=k.split(' · ')
+   const name=g==='Tortila'?'Tortila '+l.toLowerCase():g==='Roti'?'Roti '+l:l
+   return '<div class="initial-item">'+stockImage(g,l)+'<span>'+safe(name)+'</span><b class="'+(+v===0?'zero':'')+'">'+safe(v)+'</b></div>'
+  }).join('')
+  return `<section class="tile opening-card"><div class="row"><h3>${icon('Stok')}Stok buka · ${shortBranch(c.branch)}</h3><span class="state ${c.opened?'Selesai':'Batal'}">${c.opened?'Buka':'Tutup'}</span></div>
+   <small>${startLabel(c)}</small>
+   ${chips?'<div class="initial-grid">'+chips+'</div><small>Jumlah saat buka, sebelum penjualan.</small>':'<p class="muted">'+(c.opened?'Stok awal belum diisi.':'Belum ada laporan stok buka hari ini.')+'</p>'}
+   ${shiftButtons(c)}</section>`
+ }).join('')+'</div>'
+}
+function stock(showFirst=false,edit){
  const admin=me.branch!=='finance',one=branch!=='all'
  view.innerHTML=`<div id="inventory"><div class="supply-link"><div><b>Perlu isi ulang?</b><small>Stok nol, habis, atau bertanda Beli masuk ke daftar belanja saat laporan disimpan.</small></div><button data-page="Belanja">${icon('Belanja')} Belanja</button></div><div class="sites">${data.carts.map(c=>{
-  const kind=c.opened?'Tutup':'Buka'
-  const recent=data.reports.find(r=>r.branch===c.branch)
   return `<div class="site-card"><div class="row"><h3>${icon('store')}${shortBranch(c.branch)}</h3><span class="state ${c.opened?'Selesai':'Batal'}">${c.opened?'Buka':'Tutup'}</span></div>
-   <small>${recent?'Terakhir dicatat '+date(recent.created):'Belum ada catatan stok'}</small>
-   ${admin?'<button class="primary" '+(one?'id="'+kind+'"':'data-page="Stok" data-branch="'+c.branch+'" data-sheet="'+kind+'"')+'>'+icon('plus')+' Isi stok '+kind.toLowerCase()+'</button>':''}</div>`
+   <small>${startLabel(c)}</small>
+   ${shiftButtons(c,one)}</div>`
  }).join('')}</div>
  <div id="sheet"></div>
  <div class="row history-head"><h3>Riwayat stok</h3><div id="stock-tabs">${['Semua','Buka','Tutup'].map((v,i)=>'<button aria-pressed="'+(!i)+'">'+v+'</button>').join('')}</div></div>
@@ -45,6 +68,7 @@ function stock(showFirst=false){
   const rows=data.reports.filter(r=>kind==='Semua'||r.kind===kind)
   el('stock-history').innerHTML=rows.map((r,i)=>{
    const text=report(r),items=JSON.parse(r.stock)
+   if(!items.length)return '<details><summary><span class="tag open">Buka</span><span>'+shortBranch(r.branch)+'<small>'+date(r.created)+' · '+safe(r.author)+'</small></span>'+icon('down')+'</summary><p>Jam buka tercatat. Stok awal belum diisi.</p></details>'
    return `<details ${showFirst&&!i?'open':''}>
     <summary><span class="tag ${r.kind==='Buka'?'open':''}">${r.kind}</span><span>${shortBranch(r.branch)}<small>${date(r.created)} · ${safe(r.author)}</small></span>${icon('down')}</summary>
     <div class="report-list">${items.map(([k,v])=>{const [g,l]=k.split(' · ');return '<div>'+stockImage(g,l)+'<span>'+safe(k)+'</span><b>'+safe(v)+'</b></div>'}).join('')}</div>
@@ -62,10 +86,10 @@ function stock(showFirst=false){
   history(btn.textContent)
  }
  history('Semua')
- if(!one||!admin)return
- const kind=data.carts[0].opened?'Tutup':'Buka'
- el(kind).onclick=()=>{
-  if(el('sheet').firstChild)return el('sheet').scrollIntoView()
+ if(!one||!admin||!edit)return
+ const c=data.carts[0],kind=edit==='Tutup'?'Tutup':'Buka'
+ if(!c.opened||kind==='Buka'&&(!c.opening||c.opening.entries.length))return
+ {
   const groups=Object.entries(me.materials[kind])
   const field=(group,label)=>{
    const name=group+' · '+label
@@ -79,9 +103,10 @@ function stock(showFirst=false){
    return '<div class="supply">'+stockImage(group,label)+'<b>'+(['Daging','Gas'].includes(group)?group:label)+'</b>'+control+(free?'<div class="marks"><button type="button">Aman</button><button type="button">Habis</button><button type="button">Beli</button></div>':'')+'</div>'
   }
   el('sheet').innerHTML=`<form class="stock-form enter"><div class="row"><h3>Stok ${kind.toLowerCase()} · ${shortBranch(branch)}</h3><button type="button" id="discard">Batal</button></div>
+   <p class="opening-stamp">${startLabel(c)}</p>
    <p class="muted">Isi jumlah aktual. Gunakan 0 jika tidak tersisa.</p>
    ${groups.map(([g,fields])=>'<h4>'+g+'</h4><div class="supplies">'+fields.map(l=>field(g,l)).join('')+'</div>').join('')}
-   <div class="stock-save"><span id="progress"></span><button class="primary">Simpan &amp; ${kind.toLowerCase()} gerobak</button></div></form>`
+   <div class="stock-save"><span id="progress"></span><button class="primary">${kind==='Buka'?'Simpan stok buka':'Simpan &amp; tutup gerobak'}</button></div></form>`
   const f=el('sheet').firstChild,fields=[...f.querySelectorAll('[name]')]
   function progress(){
    const n=fields.filter(i=>i.value.trim()&&i.validity.valid).length
@@ -105,9 +130,9 @@ function stock(showFirst=false){
   }
   f.onsubmit=e=>{
    e.preventDefault()
-   if(!confirm(kind+' '+branches[branch]+' dan simpan laporan?'))return
+   if(!confirm((kind==='Buka'?'Simpan stok awal ':'Tutup dan simpan laporan ')+branches[branch]+'?'))return
    run(async()=>{
-    const result=await api('stock',{branch,kind,stock:Object.fromEntries(new FormData(f))})
+    const result=await api('stock',{branch,kind,openingId:kind==='Buka'?c.opening.id:undefined,stock:Object.fromEntries(new FormData(f))})
     delete f.dataset.dirty
     await refresh()
     stock(true)

@@ -112,9 +112,14 @@ el('team').addEventListener('click',e=>{
   el('incoming').hidden=true
  }
  run(async()=>{
+  const edit=target.dataset.sheet
+  if(edit==='Buka'){
+   const result=await api('openCart',{branch})
+   notify(shortBranch(branch)+' dibuka pukul '+timeWib(result.at))
+  }
   await go(next)
-  if(target.dataset.sheet&&el(target.dataset.sheet)){
-   el(target.dataset.sheet).click()
+  if(edit&&el('sheet')){
+   stock(false,edit)
    el('sheet')?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
   }
  })
@@ -214,7 +219,7 @@ function overview(){
  const today=days.at(-1)
  const staff=!['all','finance'].includes(me.branch)
  const rows=data.recent.map(o=>'<tr><td><b>KS-'+o.id+'</b><small>'+safe(o.source)+'</small></td><td>'+shortBranch(o.branch)+'</td><td>'+date(o.created).replace(' WIB','')+'</td><td><span class="state '+o.state+'">'+o.state+'</span></td><td>'+money(o.total)+'</td></tr>').join('')
- view.innerHTML=`<div class="overview">
+ view.innerHTML=openingBoard()+`<div class="overview">
   <div class="revenue tile">
    <div class="row"><h3>Omzet hari ini</h3>${jump('Penjualan')}</div>
    <div class="wallet">
@@ -241,7 +246,7 @@ function overview(){
    <div class="row"><h3>${icon('store')}Gerobak</h3>${jump('Gerobak')}</div>
    ${data.carts.map(c=>`<div class="outlet-row">
      <span><b>${shortBranch(c.branch)}</b><span class="state ${c.opened?'Selesai':'Batal'}">${c.opened?'Buka':'Tutup'}</span></span>
-     ${me.branch==='finance'?'':`<button class="${c.opened?'stop-shift':'primary'}" data-page="Stok" data-branch="${c.branch}" data-sheet="${c.opened?'Tutup':'Buka'}" aria-label="${c.opened?'Tutup':'Buka'} gerobak ${shortBranch(c.branch)}">${c.opened?'Tutup':'Buka'}</button>`}
+     <small>${startLabel(c)}</small>
     </div>`).join('')}
    <div class="crew">
     <div class="row"><h3>${staff?'Absensi saya':'Tim bertugas'}</h3>${jump('Absensi')}</div>

@@ -84,17 +84,17 @@ function saveOp(op,fields){
 const reloadBtn=()=>'<button data-reload="yes" class="refresh-op">Perbarui ↻</button>'
 function hoursView(){
  const cards=data.carts.map(c=>{
-  const act=c.opened?'Tutup':'Buka'
   const schedule=c.opens?c.opens+' – '+c.closes+' WIB'+(c.opens>c.closes?' · esok hari':''):'Belum dijadwalkan'
   return `<section class="tile clock-card">
    <div class="row"><h3>${icon('store')}${shortBranch(c.branch)}</h3><span class="tag ${c.opened?'open':''}">${c.opened?'Buka':'Tutup'}</span></div>
    <small>Jadwal harian</small><strong>${schedule}</strong>
    <p>${c.changed?'Terakhir '+(c.opened?'dibuka':'ditutup')+' '+date(c.changed):'Belum ada laporan stok.'}</p>
-   ${me.branch==='finance'?'':'<button class="primary" data-page="Stok" data-branch="'+c.branch+'" data-sheet="'+act+'">'+act+' gerobak '+icon('arrow')+'</button>'}
+   <b>${startLabel(c)}</b>
+   ${shiftButtons(c)}
    ${me.branch==='all'?`<details><summary>Atur jadwal</summary><form data-op="hours" data-branch="${c.branch}" class="op-form"><label>Buka<input required type="time" name="opens" value="${c.opens||''}"></label><label>Tutup<input type="time" name="closes" required value="${c.closes||''}"></label><button class="primary">Simpan jadwal</button></form></details>`:''}
   </section>`
  }).join('')
- return '<div class="op-grid">'+cards+'</div><p class="muted">Jadwal menggunakan WIB. Status gerobak berubah saat petugas menyimpan laporan stok buka atau tutup.</p><section class="tile op-history"><div class="row"><h3>Riwayat buka dan tutup</h3>'+reloadBtn()+'</div>'+
+ return '<div class="op-grid">'+cards+'</div><p class="muted">Jadwal menggunakan WIB. Jam buka tercatat ketika tombol Buka ditekan. Gerobak tutup saat laporan tutup disimpan.</p><section class="tile op-history"><div class="row"><h3>Riwayat buka dan tutup</h3>'+reloadBtn()+'</div>'+
  (data.events.slice(0,20).map(s=>'<div class="line"><b class="tag '+(s.kind==='Buka'?'open':'')+'">'+s.kind+'</b><span>'+shortBranch(s.branch)+' · '+safe(s.author)+'</span><small>'+date(s.created)+'</small></div>').join('')||blank('Gerobak','Belum ada aktivitas'))+pager(data.events)+'</section>'
 }
 function shiftView(){

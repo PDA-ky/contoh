@@ -91,12 +91,41 @@ function validProof(s){
    (type==='data:image/png;base64'&&data.startsWith('iVBORw0KGgo')&&raw.slice(-8,-4)==='IEND')
  }catch{return false}
 }
+// WIB has a fixed UTC+7 offset. Always retain the actual opening event,
+// even if the checklist is submitted later or the shift spans midnight.
+const wibDay=t=>Math.floor((t+25200)/86400)
+async function cartStatus(list,branch,now,publicOnly=false){
+ const rows=await list(`SELECT c.branch,c.opened,s.opens,s.closes,r.id,r.created,r.stock,
+ (SELECT max(created) FROM reports WHERE branch=c.branch) AS changed
+ FROM carts c LEFT JOIN schedules s ON s.branch=c.branch
+ LEFT JOIN reports r ON r.id=(SELECT id FROM reports WHERE branch=c.branch AND kind='Buka' ORDER BY id DESC LIMIT 1)
+ WHERE c.branch=? OR ?='all' ORDER BY c.branch`,branch,branch)
+ return rows.map(({branch,opened,opens,closes,changed,id,created,stock})=>{
+  const today=!!id&&wibDay(created)===wibDay(now)
+  const row={branch,opened,opens,closes}
+  if(!publicOnly)row.changed=changed
+  if(!id||(!opened&&!today))return row
+  const entries=JSON.parse(stock)
+  const initial=Object.fromEntries(entries)
+  const has=(g,k)=>Number(initial[g+' · '+k])>0
+  const egg=has('Protein','Telur')
+  const bun=has('Roti','Burger')
+  const products=entries.length?{
+   kebab:['Mini','Sedang','Besar'].some(k=>has('Tortila',k)),
+   burger:bun&&(egg||has('Protein','Daging burger')),
+   omelet:egg,bakar:has('Roti','Bandung'),biasa:has('Roti','Classic'),bulat:bun
+  }:null
+  row.opening={at:created,today,products}
+  if(!publicOnly)Object.assign(row.opening,{id,entries})
+  return row
+ })
+}
 export async function onRequest({request:r,env:{DB},params,waitUntil}){
  try{
  const action=params.action
  const stmt=(sql,...args)=>args.length?DB.prepare(sql).bind(...args):DB.prepare(sql)
  const list=async(...args)=>(await stmt(...args).all()).results
- if(action==='branches'&&r.method==='GET')return reply(await list('SELECT * FROM carts'))
+ if(action==='branches'&&r.method==='GET')return reply(await cartStatus(list,'all',Math.floor(Date.now()/1000),true))
  check(r.method==='POST'&&r.headers.get('Origin')===new URL(r.url).origin&&r.headers.get('Content-Type')?.startsWith('application/json'), 'Permintaan ditolak.',403)
  const raw=await r.text()
  check(raw.length<=(action==='track'?1450000:32000))
@@ -272,7 +301,7 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
    panel.archive=await list("SELECT * FROM purchases"+where+" AND state IN ('Diterima','Batal') ORDER BY received DESC,id DESC LIMIT 21 OFFSET ?",...base,offset)
    panel.spend=await stmt('SELECT coalesce(sum(cost),0) AS total FROM purchases'+where+' AND purchased>=?',...base,today*86400-25200).first()
   }else if(d.page==='Gerobak'){
-   panel.carts=await list("SELECT c.*,s.opens,s.closes,s.author,s.updated,(SELECT max(created) FROM reports WHERE branch=c.branch) AS changed FROM carts c LEFT JOIN schedules s ON c.branch=s.branch WHERE c.branch=? OR ?='all'",...base)
+   panel.carts=await cartStatus(list,b,now)
    panel.events=await list('SELECT id,branch,author,kind,created FROM reports'+where+' ORDER BY id DESC LIMIT 21 OFFSET ?',...base,offset)
   }else if(d.page==='Absensi'){
    const shifts=" FROM attendance a JOIN users u ON a.email=u.email WHERE (a.branch=? OR ?='all') AND (?=1 OR a.email=?)"
@@ -319,7 +348,7 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
    // Group by the order's local date in Meulaboh (UTC+7).
    const today=Math.floor((now+25200)/86400)
    const [carts,daily,recent,active,shifts]=await Promise.all([
-    list('SELECT * FROM carts'+where+' ORDER BY branch',b,b),
+    cartStatus(list,b,now),
     list(`SELECT CAST((created+25200)/86400 AS INTEGER) AS day,
       COUNT(*) AS orders, SUM(state='Selesai') AS done,
       SUM(CASE WHEN state='Selesai' THEN total ELSE 0 END) AS revenue
@@ -334,7 +363,7 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
    return reply({today,carts,daily,recent,active:active.n,shifts,queue:queue.n,stars})
   }
   const [carts,orders,reports,shifts]=await Promise.all([
-   list('SELECT * FROM carts'+where,b,b),
+   cartStatus(list,b,now),
    list('SELECT id,branch,source,'+(finance?"'' AS customer,'' AS phone,'' AS address":"customer,phone,address")+',service,items,total,state,created,tracking IS NOT NULL AS tracked,fee,pay_code,method,reported,paid,received,note,proof_ref FROM orders'+where+" ORDER BY (state IN ('Baru','Diterima','Diproses','Dibuat','Diantar','Sampai','Siap diambil')) DESC,id DESC LIMIT 150",b,b),
    list('SELECT * FROM reports'+where+' ORDER BY id DESC LIMIT 40',b,b),
    list("SELECT a.*,u.name FROM attendance a JOIN users u ON u.email=a.email WHERE (a.branch=? OR ?='all') AND (?=1 OR a.email=?) ORDER BY departed IS NULL DESC,a.id DESC LIMIT 100",b,b,+boss,user.email)
@@ -378,6 +407,15 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   const changed=d.start?await stmt('INSERT OR IGNORE INTO attendance(email,branch) VALUES(?,?)',user.email,b).run():
    await stmt('UPDATE attendance SET departed=? WHERE email=? AND branch=? AND departed IS NULL',now,user.email,b).run()
   check(changed.meta.changes,'Absensi sudah berubah. Periksa giliran aktif.',409)
+ }else if(action==='openCart'){
+  const [event]=await DB.batch([
+   stmt(`INSERT INTO reports(branch,author,kind,stock,created)
+    SELECT branch,?,'Buka','[]',? FROM carts c WHERE branch=?
+    AND (opened=0 OR NOT EXISTS(SELECT 1 FROM reports WHERE branch=c.branch AND kind='Buka'))`,user.name,now,b),
+   stmt('UPDATE carts SET opened=1 WHERE branch=? AND opened=0',b)
+  ])
+  check(event.meta.changes,'Gerobak sudah dibuka. Periksa stok buka.',409)
+  return reply({at:now})
  }else if(action==='stock'){
   check(['Buka','Tutup'].includes(d.kind))
   const values=Object.entries(materials[d.kind]).flatMap(([group,fields])=>fields.map(field=>{
@@ -393,6 +431,16 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
    const [group,name]=k.split(' · ')
    return group==='Tortila'||group==='Roti'?group+' '+name:name.replace(/^Kondisi /,'')
   }))]
+  if(open&&d.openingId!=null){
+   check(Number.isSafeInteger(d.openingId))
+   const pending="branch=? AND id=? AND kind='Buka' AND stock='[]' AND id=(SELECT max(id) FROM reports WHERE branch=?)"
+   const batch=await DB.batch([
+    ...missing.map(item=>stmt("INSERT OR IGNORE INTO purchases(branch,item,qty,note,author) SELECT branch,?,'','Laporan stok buka',? FROM reports WHERE "+pending,item,user.name,b,d.openingId,b)),
+    stmt("UPDATE reports SET stock=? WHERE "+pending,JSON.stringify(values),b,d.openingId,b)
+   ])
+   check(batch.at(-1).meta.changes,'Stok sudah diisi atau gerobak telah ditutup.',409)
+   return reply({ok:true,requested:batch.slice(0,-1).filter(r=>r.meta.changes).length})
+  }
   const [report,...results]=await DB.batch([
    stmt('INSERT INTO reports(branch,author,kind,stock) SELECT branch,?,?,? FROM carts WHERE branch=? AND opened<>?',user.name,d.kind,JSON.stringify(values),b,open),
    ...missing.map(item=>stmt("INSERT OR IGNORE INTO purchases(branch,item,qty,note,author) SELECT branch,?,'',?,? FROM carts WHERE branch=? AND opened<>?",item,'Laporan stok '+d.kind.toLowerCase(),user.name,b,open)),

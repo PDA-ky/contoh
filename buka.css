@@ -1,0 +1,46 @@
+#opening-list,.stock-today{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+#opening-list:empty{display:none}
+#opening-list{margin-top:24px}
+#opening-list button{min-width:0;display:block;text-align:left;padding:18px 22px;border:2px solid #ebd9b8;background:#fffef9;border-radius:23px;transition:border-color .2s,transform .24s;cursor:pointer;color:#32170f}
+#opening-list button[aria-pressed=true]:enabled{background:#fff1bd;border-color:#d02215}
+#opening-list button:disabled{cursor:default;background:#f8efe0}
+#opening-list button:focus-visible{outline:3px solid #d02215;outline-offset:3px}
+#opening-list .branch-name{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.branch-name b{font-size:clamp(18px,1.65vw,24px);letter-spacing:-.035em}
+.branch-name strong{font-size:13px;padding:6px 11px;background:#dcf4dc;color:#13623d;border-radius:24px}
+.branch-name strong:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:2px}
+:disabled .branch-name strong{color:#92291c;background:#ffe0d3}
+#opening-list .open-hour,#branches strong small{display:block;font:550 15px/1.4 Outfit,sans-serif;text-transform:none;margin-top:5px;color:#805332}
+.first-products:not(:empty){display:flex;flex-wrap:wrap;align-items:center;gap:6px;border-top:1px dashed #e2caa4;margin-top:12px;padding-top:12px;font-size:14px}
+.first-products small{width:100%;font-size:14px;color:#694638}
+.first-products span{display:inline-flex;align-items:center;gap:6px;background:#fff4dc;border-radius:22px;padding:5px 10px 5px 6px}
+.first-products img{width:27px;height:25px;object-fit:contain}
+.stock-today{margin-bottom:var(--gap)}
+.stock-today .opening-card{align-items:stretch;min-width:0;gap:8px;box-shadow:0 3px 15px #13332504}
+#team .opening-card:only-child{grid-column:1/-1}
+#team .opening-card .row{flex-wrap:wrap}
+#team .opening-card p{margin:0}
+#team .opening-card .shift-actions{margin-top:auto}
+.initial-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:7px}
+.initial-item{display:flex;align-items:center;gap:6px;padding:7px;background:#f5f7f6;border-radius:14px;font-size:13px;line-height:1.22}
+.initial-item b{margin-left:auto;font-size:18px;font-variant-numeric:tabular-nums;color:#046144}
+.initial-item b.zero{color:#ac321c}
+#team .initial-item .stock-img{flex:none;width:34px;height:34px}
+.shift-actions{display:flex;flex-wrap:wrap;gap:7px;padding-top:5px}
+#team .shift-actions button{width:auto;justify-content:center;font-size:14px;padding:9px 16px}
+#team .opening-stamp{padding:12px 16px;border-radius:14px;background:#dcf7e5;color:#06573e;font-weight:600}
+#team .ops .outlet-row{display:grid;gap:6px}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){#opening-list button:enabled:hover{transform:translateY(-3px);border-color:#e48a27}}
+@media(max-width:900px){.stock-today,#opening-list{grid-template-columns:1fr;gap:12px}#opening-list button{padding:15px}.initial-grid{grid-template-columns:1fr 1fr}.initial-item{min-width:0}}
+@media(max-width:420px){#team .initial-item .stock-img{width:27px;height:27px}.initial-item{font-size:12px}#branches strong small{font-size:12px}}
+#team .stock-img{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+#team .stock-img :is(img,i,svg){min-width:0;min-height:0;max-width:100%;max-height:100%}
+#team .initial-item .stock-img :is(img,i){width:100%;height:auto}
+#team .opening-card>.row{align-items:center}
+#team .initial-item span:not(.stock-img){min-width:0;overflow-wrap:anywhere}
+#opening-list button:enabled[aria-pressed=true] .branch-name b:after{content:' ✓';color:#ad2313}
+#team .initial-item b{flex:none;white-space:nowrap}
+#team .initial-item span:not(.stock-img){line-height:1.2}
+@media(min-width:901px){.initial-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.stock-today:has(.opening-card:nth-child(2)) .initial-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1200px){.initial-grid{grid-template-columns:repeat(8,minmax(0,1fr))}.stock-today:has(.opening-card:nth-child(2)) .initial-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:340px){.initial-grid{grid-template-columns:1fr}}

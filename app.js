@@ -55,6 +55,7 @@ function save(deferCount=false){
 function syncCart(deferCount=false){
   if(!deferCount)refreshCount()
   $('#branch').value=selected
+  all('#opening-list button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===selected)))
   all('#branches button').forEach(b=>{
     const chosen=b.dataset.id===selected
     b.setAttribute('aria-pressed',String(chosen))
@@ -456,28 +457,73 @@ if(publicPreview){
   $('#send').firstChild.textContent='Coba Pesan '
 }
 if(publicPreview||wifiPreview||['127.0.0.1','localhost'].includes(location.hostname))$('#localNotice').hidden=false
-if(cloudflarePages||location.hostname.endsWith('kebabsyabab.my.id')){
+const liveSite=cloudflarePages||location.hostname.endsWith('kebabsyabab.my.id')
+if(liveSite||['localhost','127.0.0.1'].includes(location.hostname)){
+  function openingText(c){
+    if(!c.opening)return c.opened?'Jam buka belum tercatat':c.opens?'Jadwal buka '+c.opens+' WIB':'Belum buka hari ini'
+    const at=new Date((c.opening.at+25200)*1000)
+    return (c.opening.today?'Buka hari ini ':'Buka sejak '+at.toLocaleDateString('id-ID',{timeZone:'UTC',day:'numeric',month:'short'})+' · ')+at.toISOString().slice(11,16)+' WIB'
+  }
+  function renderOpening(c){
+    const host=$('#opening-list')
+    if(!host)return
+    let card=host.querySelector('[data-id="'+c.branch+'"]')
+    if(!card){
+      card=document.createElement('button')
+      card.type='button'
+      card.dataset.id=c.branch
+      card.onclick=()=>{
+        selected=c.branch
+        save()
+        toast(branches[selected]+' dipilih')
+      }
+      host.append(card)
+    }
+    card.disabled=!c.opened
+    card.setAttribute('aria-pressed',String(c.branch===selected))
+    const stamp=JSON.stringify(c)
+    if(stamp===card.dataset.snapshot)return
+    card.dataset.snapshot=stamp
+    const stock=c.opening?.products
+    const products=dishes.filter(d=>stock?.[d.id])
+    card.innerHTML='<span class="branch-name"><b>'+branches[c.branch]+'</b><strong>'+(c.opened?'Buka':'Tutup')+'</strong></span><span class="open-hour"></span><span class="first-products"></span>'
+    card.querySelector('.open-hour').textContent=openingText(c)
+    const list=card.querySelector('.first-products')
+    if(!stock||!products.length){
+      list.textContent=stock?'Belum ada menu dengan stok awal.':c.opened?'Menunggu catatan stok awal.':''
+    }else{
+      list.innerHTML='<small>Menu berdasarkan stok saat buka</small>'+products.map(d=>'<span><img src="'+asset(d.id)+'" alt="">'+d.name+'</span>').join('')
+    }
+  }
   async function showAvailability(){
     if(document.hidden)return
     try{
       const response=await fetch('/api/branches')
       if(!response.ok)return
-      for(const {branch,opened} of await response.json()){
+      for(const status of await response.json()){
+        const {branch,opened}=status
         const option=Array.from($('#branch').options).find(o=>o.value===branch)
         if(!option||!Object.hasOwn(branches,branch))continue
+        renderOpening(status)
         const label=branches[branch]+(opened?' · Buka':' · Tutup')
-        option.textContent=label
+        option.textContent=label+(opened&&status.opening?' · '+openingText(status).split(' ').slice(-2).join(' '):'')
         option.disabled=!opened
         const button=all('#branches button').find(b=>b.dataset.id===branch)
         if(button){
           button.querySelector('strong').textContent=label
           button.disabled=!opened
+          let clock=button.querySelector('small')
+          if(!clock){clock=document.createElement('small');button.querySelector('strong').append(clock)}
+          clock.textContent=openingText(status)
         }
       }
     }catch{}
   }
   showAvailability()
-  setInterval(showAvailability,30000)
+  setInterval(showAvailability,20000)
+  document.addEventListener('visibilitychange',showAvailability)
+}
+if(liveSite){
   $('#localNotice').textContent='Pesanan dibuat setelah pembayaran QRIS dikonfirmasi.'
   $('#send').firstChild.textContent='Kirim permintaan '
   try{
