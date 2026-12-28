@@ -1,8 +1,15 @@
-import {resolveItem} from '../../menu.js'
+import {resolveItem,stockIngredients} from '../../menu.js'
 const branches=['aphen','kuta-padang']
 const materials={
  Buka:{Roti:['Burger','Bandung','Classic'],Tortila:['Mini','Sedang','Besar'],Protein:['Daging burger','Telur'],Pemeriksaan:['Roti yang berjamur']},
  Tutup:{'Stok sisa':['Mayones','Saus tomat','Saus cabai','Tisu','Meses','Mentega','Keju','Abon','Kotak kebab baru','Susu putih','Susu coklat','Kertas bungkus','Plastik','Sarung tangan','Clink pembersih kaca','Sabun cuci','Mata pisau'],Roti:['Burger','Bandung','Classic'],Daging:['Kondisi daging kebab'],Tortila:['Mini','Sedang','Besar'],Protein:['Daging burger','Telur'],Sayur:['Selada','Timun','Tomat'],Selai:['Nanas','Pandan','Srikaya','Strawberry','Blue Berry','Meses','Kacang','Keju'],Gas:['Kondisi gas']}
+}
+materials.Tutup.Gas=['Tabung 1','Tabung 2']
+const targetKeys=['Roti','Tortila'].flatMap(g=>materials.Buka[g].map(k=>g+' · '+k))
+function stockTargets(branch,rows){
+ const targets=Object.fromEntries(targetKeys.map(k=>[k,1]))
+ if(branch==='kuta-padang')Object.assign(targets,{'Roti · Burger':10,'Roti · Bandung':10,'Roti · Classic':2})
+ return Object.assign(targets,Object.fromEntries(rows.map(r=>[r.item,r.target])))
 }
 const enc=new TextEncoder()
 const hex=buf=>Array.from(new Uint8Array(buf),v=>v.toString(16).padStart(2,'0')).join('')
@@ -96,18 +103,19 @@ function validProof(s){
 const wibDay=t=>Math.floor((t+25200)/86400)
 async function cartStatus(list,branch,now,publicOnly=false){
  const rows=await list(`SELECT c.branch,c.opened,s.opens,s.closes,r.id,r.created,r.stock,
+ (SELECT json_group_object(item,remaining) FROM inventory_balance WHERE opening_id=r.id) AS balances,
  (SELECT max(created) FROM reports WHERE branch=c.branch) AS changed
  FROM carts c LEFT JOIN schedules s ON s.branch=c.branch
  LEFT JOIN reports r ON r.id=(SELECT id FROM reports WHERE branch=c.branch AND kind='Buka' ORDER BY id DESC LIMIT 1)
  WHERE c.branch=? OR ?='all' ORDER BY c.branch`,branch,branch)
- return rows.map(({branch,opened,opens,closes,changed,id,created,stock})=>{
+ return rows.map(({branch,opened,opens,closes,changed,id,created,stock,balances})=>{
   const today=!!id&&wibDay(created)===wibDay(now)
   const row={branch,opened,opens,closes}
   if(!publicOnly)row.changed=changed
   if(!id||(!opened&&!today))return row
   const entries=JSON.parse(stock)
-  const initial=Object.fromEntries(entries)
-  const has=(g,k)=>Number(initial[g+' · '+k])>0
+  const remaining=JSON.parse(balances)
+  const has=(g,k)=>remaining[g+' · '+k]>0
   const egg=has('Protein','Telur')
   const bun=has('Roti','Burger')
   const products=entries.length?{
@@ -115,7 +123,7 @@ async function cartStatus(list,branch,now,publicOnly=false){
    burger:bun&&(egg||has('Protein','Daging burger')),
    omelet:egg,bakar:has('Roti','Bandung'),biasa:has('Roti','Classic'),bulat:bun
   }:null
-  row.opening={at:created,today,products}
+  row.opening={at:created,today,products,remaining}
   if(!publicOnly)Object.assign(row.opening,{id,entries})
   return row
  })
@@ -249,9 +257,21 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
  const b=d.branch
  const finance=user?.branch==='finance'
  const boss=user?.branch==='all'||finance
- check(!finance||['data','operations','shift'].includes(action),'Akses baca saja.',403)
+ check(!finance||['data','operations','shift','targets'].includes(action),'Akses baca saja.',403)
  check(branches.includes(b)||(boss&&b==='all'&&['data','operations'].includes(action)))
  check(!user||boss||user.branch===b,'Gerobak tidak sesuai.',403)
+ if(action==='targets'){
+  if(d.values){
+   check(boss,'Hanya pengelola yang dapat mengatur batas aman.',403)
+   const writes=targetKeys.map(k=>{
+    const n=d.values[k]
+    check(Number.isSafeInteger(n)&&n>=1&&n<=999999,'Batas aman harus berupa jumlah positif.')
+    return stmt('INSERT INTO inventory_targets(branch,item,target) VALUES(?,?,?) ON CONFLICT(branch,item) DO UPDATE SET target=excluded.target',b,k,n)
+   })
+   await DB.batch(writes)
+  }
+  return reply(stockTargets(b,await list('SELECT item,target FROM inventory_targets WHERE branch=?',b)))
+ }
  if(action==='operations'){
   const where=" WHERE (branch=? OR ?='all')"
   const base=[b,b]
@@ -324,9 +344,11 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   const entries=Object.entries(d.items||{})
   check(entries.length&&entries.length<=60)
   let total=0
+  const usage={}
   const items=entries.map(([code,n])=>{
    const row=resolveItem(code)
    check(row&&Number.isInteger(n)&&n>0&&n<=99)
+   for(const item of stockIngredients(row))usage[item]=(usage[item]||0)+n
    total+=row.price*n
    return {name:row.kind+' '+row.variant,detail:row.detail||'',note:row.note||'',n,price:row.price}
   })
@@ -336,9 +358,27 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   const ticket=(pos?'pos':'web')+d.id
   const key=pos?null:hex(crypto.getRandomValues(new Uint8Array(32)))
   const fee=pos||d.service==='pickup'?0:null
-  const inserted=await stmt("INSERT OR IGNORE INTO orders(ticket,branch,source,customer,phone,address,service,items,total,state,tracking,fee,method,paid,note) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,? FROM carts WHERE branch=? AND opened=1",ticket,b,pos?'Kasir · '+user.name:'Web',name||'Pelanggan',pos?'':d.phone,pos?'':address,pos?'pickup':d.service,JSON.stringify(items),total,pos?'Selesai':'Baru',key,fee,pos?'Tunai':'QRIS',+pos,String(d.note||'').trim().slice(0,240),b).run()
+  // The balance check and reservation share one SQLite write statement.
+  const needed=JSON.stringify(usage)
+  const inserted=await stmt(`INSERT INTO orders(ticket,branch,source,customer,phone,address,service,items,total,state,tracking,fee,method,paid,note,opening_id,stock_use)
+    SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,r.id,?
+    FROM carts c JOIN reports r ON r.id=(SELECT max(id) FROM reports WHERE branch=c.branch AND kind='Buka')
+    WHERE c.branch=? AND c.opened=1 AND NOT EXISTS (
+      SELECT 1 FROM json_each(?) need
+      LEFT JOIN inventory_balance balance ON balance.opening_id=r.id AND balance.item=need.key
+      WHERE need.value>coalesce(balance.remaining,0)
+    ) ON CONFLICT(ticket) DO NOTHING`,
+    ticket,b,pos?'Kasir · '+user.name:'Web',name||'Pelanggan',pos?'':d.phone,pos?'':address,
+    pos?'pickup':d.service,JSON.stringify(items),total,pos?'Selesai':'Baru',key,fee,pos?'Tunai':'QRIS',+pos,
+    String(d.note||'').trim().slice(0,240),needed,b,needed).run()
   const order=await stmt('SELECT id,total,tracking FROM orders WHERE ticket=? AND branch=?',ticket,b).first()
-  check(order,'Gerobak sedang tutup. Silakan pilih gerobak lain.',409)
+  if(!order){
+   const [cart]=await cartStatus(list,b,now,true)
+   check(cart?.opened,'Gerobak sedang tutup. Silakan pilih gerobak lain.',409)
+   check(cart.opening?.products,'Stok buka belum diisi. Pilih gerobak lain.',409)
+   const missing=Object.keys(usage).find(k=>usage[k]>(cart.opening.remaining[k]||0))
+   check(false,missing?'Stok '+missing.replace(' · ',' ')+' tidak cukup. Kurangi jumlah atau ganti menu.':'Stok berubah. Periksa kembali pesanan.',409)
+  }
   if(!pos&&inserted.meta?.changes&&waitUntil)waitUntil(signalOrders(stmt,list,b,now).catch(()=>console.warn('Push delivery unavailable')))
   return reply({number:'KS-'+order.id,total:order.total,key:order.tracking})
  }
@@ -424,18 +464,27 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
    check(v&&v.length<=100)
    if(['Gas','Daging'].includes(group))check(['Masih banyak','Setengah lagi','Sedikit lagi','Habis total'].includes(v))
    if(d.kind==='Buka'&&group!=='Pemeriksaan')check(/^\d{1,6}$/.test(v))
+   if(d.kind==='Tutup'&&!['Gas','Daging'].includes(group))check(/^\d{1,6}$|^(Aman|Habis|Beli)$/i.test(v),'Isi jumlah atau pilih Aman, Habis, atau Beli.')
    return [key,v]
   }))
   const open=+(d.kind==='Buka')
-  const missing=[...new Set(values.filter(([k,v])=>!k.startsWith('Pemeriksaan')&&/^(?:0+|habis(?: total)?|beli)$/i.test(v)).map(([k])=>{
-   const [group,name]=k.split(' · ')
-   return group==='Tortila'||group==='Roti'?group+' '+name:name.replace(/^Kondisi /,'')
-  }))]
+  const targets=stockTargets(b,await list('SELECT item,target FROM inventory_targets WHERE branch=?',b))
+  const shortages=new Map()
+  for(const [k,v] of values){
+   if(k.startsWith('Pemeriksaan'))continue
+   const count=/^\d+$/.test(v)?Number(v):/^(?:habis(?: total)?|beli)$/i.test(v)?0:null
+   const gap=(targets[k]||1)-count
+   if(count===null||gap<=0)continue
+   const [group,label]=k.split(' · ')
+   const item=['Tortila','Roti','Gas'].includes(group)?group+' '+label:label.replace(/^Kondisi /,'')
+   shortages.set(item,Math.max(gap,shortages.get(item)||0))
+  }
+  const missing=[...shortages]
   if(open&&d.openingId!=null){
    check(Number.isSafeInteger(d.openingId))
    const pending="branch=? AND id=? AND kind='Buka' AND stock='[]' AND id=(SELECT max(id) FROM reports WHERE branch=?)"
    const batch=await DB.batch([
-    ...missing.map(item=>stmt("INSERT OR IGNORE INTO purchases(branch,item,qty,note,author) SELECT branch,?,'','Laporan stok buka',? FROM reports WHERE "+pending,item,user.name,b,d.openingId,b)),
+    ...missing.map(([item,qty])=>stmt("INSERT INTO purchases(branch,item,qty,note,author) SELECT branch,?,?,'Laporan stok buka',? FROM reports WHERE "+pending+" ON CONFLICT DO UPDATE SET qty=excluded.qty WHERE purchases.state='Diminta'",item,String(qty),user.name,b,d.openingId,b)),
     stmt("UPDATE reports SET stock=? WHERE "+pending,JSON.stringify(values),b,d.openingId,b)
    ])
    check(batch.at(-1).meta.changes,'Stok sudah diisi atau gerobak telah ditutup.',409)
@@ -443,7 +492,7 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   }
   const [report,...results]=await DB.batch([
    stmt('INSERT INTO reports(branch,author,kind,stock) SELECT branch,?,?,? FROM carts WHERE branch=? AND opened<>?',user.name,d.kind,JSON.stringify(values),b,open),
-   ...missing.map(item=>stmt("INSERT OR IGNORE INTO purchases(branch,item,qty,note,author) SELECT branch,?,'',?,? FROM carts WHERE branch=? AND opened<>?",item,'Laporan stok '+d.kind.toLowerCase(),user.name,b,open)),
+   ...missing.map(([item,qty])=>stmt("INSERT INTO purchases(branch,item,qty,note,author) SELECT branch,?,?,?,? FROM carts WHERE branch=? AND opened<>? ON CONFLICT DO UPDATE SET qty=excluded.qty WHERE purchases.state='Diminta'",item,String(qty),'Laporan stok '+d.kind.toLowerCase(),user.name,b,open)),
    stmt('UPDATE carts SET opened=? WHERE branch=? AND opened<>?',open,b,open)
   ])
   check(report.meta.changes,'Status gerobak sudah berubah. Periksa Ringkasan.',409)

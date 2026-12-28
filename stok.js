@@ -42,15 +42,15 @@ function shiftButtons(c,one=false){
 }
 function openingBoard(){
  return '<div class="stock-today">'+data.carts.map(c=>{
-  const rows=c.opening?.entries||[]
+  const rows=Object.entries(c.opening?.remaining||{})
   const chips=rows.filter(([k])=>!k.startsWith('Pemeriksaan')).map(([k,v])=>{
    const [g,l]=k.split(' · ')
    const name=g==='Tortila'?'Tortila '+l.toLowerCase():g==='Roti'?'Roti '+l:l
    return '<div class="initial-item">'+stockImage(g,l)+'<span>'+safe(name)+'</span><b class="'+(+v===0?'zero':'')+'">'+safe(v)+'</b></div>'
   }).join('')
-  return `<section class="tile opening-card"><div class="row"><h3>${icon('Stok')}Stok buka · ${shortBranch(c.branch)}</h3><span class="state ${c.opened?'Selesai':'Batal'}">${c.opened?'Buka':'Tutup'}</span></div>
+  return `<section class="tile opening-card"><div class="row"><h3>${icon('Stok')}Sisa stok · ${shortBranch(c.branch)}</h3><span class="state ${c.opened?'Selesai':'Batal'}">${c.opened?'Buka':'Tutup'}</span></div>
    <small>${startLabel(c)}</small>
-   ${chips?'<div class="initial-grid">'+chips+'</div><small>Jumlah saat buka, sebelum penjualan.</small>':'<p class="muted">'+(c.opened?'Stok awal belum diisi.':'Belum ada laporan stok buka hari ini.')+'</p>'}
+   ${chips?'<div class="initial-grid">'+chips+'</div><small>Sisa setelah transaksi kasir dan reservasi pesanan online.</small>':'<p class="muted">'+(c.opened?'Stok awal belum diisi.':'Belum ada laporan stok buka hari ini.')+'</p>'}
    ${shiftButtons(c)}</section>`
  }).join('')+'</div>'
 }
@@ -62,6 +62,7 @@ function stock(showFirst=false,edit){
    ${shiftButtons(c,one)}</div>`
  }).join('')}</div>
  <div id="sheet"></div>
+ ${one&&['finance','all'].includes(me.branch)?'<details id="stock-limits" class="tile"><summary>Atur batas aman roti dan tortila</summary><div></div></details>':''}
  <div class="row history-head"><h3>Riwayat stok</h3><div id="stock-tabs">${['Semua','Buka','Tutup'].map((v,i)=>'<button aria-pressed="'+(!i)+'">'+v+'</button>').join('')}</div></div>
  <div id="stock-history"></div></div>`
  function history(kind){
@@ -86,6 +87,21 @@ function stock(showFirst=false,edit){
   history(btn.textContent)
  }
  history('Semua')
+ const limits=el('stock-limits')
+ if(limits)limits.ontoggle=async()=>{
+  if(!limits.open||limits.dataset.loaded)return
+  const site=branch,host=limits.querySelector('div')
+  try{
+   const targets=await api('targets',{branch:site})
+   host.innerHTML='<form class="stock-form"><div class="supplies">'+Object.entries(targets).map(([key,n])=>'<label class="supply">'+safe(key)+'<input required type="number" min="1" max="999999" name="'+safe(key)+'" value="'+Number(n)+'"></label>').join('')+'</div><button class="primary">Simpan batas aman</button></form>'
+   limits.dataset.loaded='1'
+   host.firstChild.onsubmit=e=>{
+    e.preventDefault()
+    const values=Object.fromEntries([...new FormData(e.target)].map(([k,v])=>[k,Number(v)]))
+    run(async()=>{await api('targets',{branch:site,values});notify('Batas aman tersimpan.')})
+   }
+  }catch(error){host.textContent=error.message}
+ }
  if(!one||!admin||!edit)return
  const c=data.carts[0],kind=edit==='Tutup'?'Tutup':'Buka'
  if(!c.opened||kind==='Buka'&&(!c.opening||c.opening.entries.length))return
@@ -100,17 +116,28 @@ function stock(showFirst=false,edit){
    const control=cond?'<select '+attrs+'><option value="">Pilih kondisi</option><option>Masih banyak</option><option>Setengah lagi</option><option>Sedikit lagi</option><option>Habis total</option></select>':
     note?'<input '+attrs+' maxlength="100" placeholder="Jumlah atau –">':
     '<div class="stock-step"><button type="button" data-delta="-1" aria-label="Kurangi '+label+'">−</button><input '+attrs+' inputmode="numeric" placeholder="–" maxlength="'+(free?100:6)+'" '+(free?'':'pattern="[0-9]{1,6}"')+'><button type="button" data-delta="1" aria-label="Tambah '+label+'">+</button></div>'
-   return '<div class="supply">'+stockImage(group,label)+'<b>'+(['Daging','Gas'].includes(group)?group:label)+'</b>'+control+(free?'<div class="marks"><button type="button">Aman</button><button type="button">Habis</button><button type="button">Beli</button></div>':'')+'</div>'
+   return '<div class="supply">'+stockImage(group,label)+'<b>'+label+'</b>'+control+(free?'<div class="marks"><button type="button">Aman</button><button type="button">Habis</button><button type="button">Beli</button></div>':'')+'</div>'
   }
   el('sheet').innerHTML=`<form class="stock-form enter"><div class="row"><h3>Stok ${kind.toLowerCase()} · ${shortBranch(branch)}</h3><button type="button" id="discard">Batal</button></div>
    <p class="opening-stamp">${startLabel(c)}</p>
-   <p class="muted">Isi jumlah aktual. Gunakan 0 jika tidak tersisa.</p>
+   <p class="muted">${kind==='Tutup'?'Hitung sisa fisik. Isi jumlah atau pilih Aman, Beli, atau Habis. Catat kondisi masing-masing tabung gas.':'Isi jumlah aktual. Gunakan 0 jika tidak tersisa.'}</p>
    ${groups.map(([g,fields])=>'<h4>'+g+'</h4><div class="supplies">'+fields.map(l=>field(g,l)).join('')+'</div>').join('')}
    <div class="stock-save"><span id="progress"></span><button class="primary">${kind==='Buka'?'Simpan stok buka':'Simpan &amp; tutup gerobak'}</button></div></form>`
   const f=el('sheet').firstChild,fields=[...f.querySelectorAll('[name]')]
+  let targets={}
+  api('targets',{branch}).then(values=>{targets=values;progress()}).catch(()=>{})
   function progress(){
    const n=fields.filter(i=>i.value.trim()&&i.validity.valid).length
    el('progress').textContent=n+' / '+fields.length+' terisi'
+   for(const input of fields){
+    if(!targets[input.name])continue
+    const parent=input.closest('.supply')
+    let hint=parent.querySelector('.target-hint')
+    if(!hint){hint=document.createElement('small');hint.className='target-hint';parent.append(hint)}
+    const count=/^\d+$/.test(input.value)?Number(input.value):['Beli','Habis'].includes(input.value)?0:null
+    const gap=targets[input.name]-(count??0)
+    hint.textContent='Batas aman '+targets[input.name]+(count===null?'':gap>0?' · Kurang '+gap:' · Aman')
+   }
   }
   progress()
   f.oninput=e=>{

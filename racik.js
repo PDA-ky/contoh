@@ -981,6 +981,16 @@ function customize(d,editCode){
     $('#units').replaceChildren(control)
     if(focus!=null)control.querySelectorAll('button')[focus].focus({preventScroll:true})
     add.disabled=n>remaining
+    const draft={...basket}
+    if(editCode)delete draft[editCode]
+    draft[code]=(draft[code]||0)+n
+    const shortage=basketShortage(draft)
+    if(shortage){
+      add.disabled=true
+      add.textContent='Stok kurang · '+shortage
+      announce(add.textContent)
+      return
+    }
     add.textContent=add.disabled?(remaining?'Maksimal '+remaining+' porsi lagi':'Sudah 99 di keranjang'):
       (editCode?'Simpan':'Tambah ke keranjang')+' · '+money(item.price*n)
     announce(add.textContent)

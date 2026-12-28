@@ -139,4 +139,32 @@ function resolveItem(code){
   const item=compose(row,ingredients.split('.'))
   if(item?.code===code)return item
 }
-if(typeof module!=='undefined')module.exports={menu,branches,resolveItem}
+// Only items counted individually on the opening checklist are sold by unit.
+function stockIngredients(row){
+  const {group,variant}=row
+  const picks=row.picks||recipe(row).defaults
+  const used=[]
+  if(group==='kebab'){
+    const size=variant==='Kecil'?'Mini':variant==='Sedang'?'Sedang':'Besar'
+    used.push('Tortila · '+size)
+  }
+  if(group==='burger'||group==='bulat')used.push('Roti · Burger')
+  if(group==='bakar')used.push('Roti · Bandung')
+  if(group==='biasa')used.push('Roti · Classic')
+  if(group==='omelet'||picks.includes('telur'))used.push('Protein · Telur')
+  if((group==='burger'||group==='omelet')&&picks.includes('daging'))used.push('Protein · Daging burger')
+  return used
+}
+function stockShortage(items,remaining){
+  const left={...remaining}
+  for(const [code,n] of Object.entries(items)){
+    const row=resolveItem(code)
+    if(!row)return 'Menu'
+    for(const key of stockIngredients(row)){
+      if(!(left[key]>=n))return key
+      left[key]-=n
+    }
+  }
+  return null
+}
+if(typeof module!=='undefined')module.exports={menu,branches,resolveItem,stockIngredients,stockShortage}

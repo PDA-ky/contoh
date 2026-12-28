@@ -35,6 +35,7 @@ function pos(){
  const dialog=el('custom'),cash=el('cash'),lines=el('lines'),pay=el('pay')
  const register=el('register')
  let total=0,opened=false,keys=[],paid=0
+ const inventory=()=>data.carts.find(c=>c.branch===branch)?.opening
  function scrollToPart(id){
   el(id).scrollIntoView({block:'start',behavior:motion()?'smooth':'instant'})
  }
@@ -50,7 +51,12 @@ function pos(){
   el('outlets').innerHTML=branch==='all'?'<p>Pilih gerobak untuk mulai</p>'+data.carts.map(c=>
    '<button data-page="'+(c.opened?'Kasir':'Stok')+'" data-branch="'+c.branch+'">'+icon('store')+shortBranch(c.branch)+'<span class="state '+(c.opened?'Selesai':'Batal')+'">'+(c.opened?'Buka':'Tutup')+'</span></button>').join(''):
    '<span class="state '+(opened?'Selesai':'Batal')+'">'+(opened?'Buka':'Tutup')+'</span>'+(opened?'':'<button data-page="Stok">Lihat stok</button>')
-  for(const btn of el('products').children)btn.disabled=!opened
+  for(const btn of el('products').children){
+   const group=btn.dataset.food
+   btn.disabled=!opened||!inventory()?.products?.[group]
+   const row=products.find(r=>r.group===group)
+   btn.querySelector('small').textContent=opened&&btn.disabled?'Stok habis':'Mulai '+money(row.price)
+  }
   cash.disabled=!opened
   for(const b of el('denoms').children)b.disabled=!opened||!total
   if(!opened&&dialog.open){dialog.close();notify('Gerobak sudah tutup.')}
@@ -63,7 +69,9 @@ function pos(){
  function change(){
   paid=Number(cash.value.replace(/\D/g,''))
   const short=paid<total
-  pay.disabled=!total||short||!opened
+  const missing=opened&&stockShortage(cart,inventory()?.remaining||{})
+  pay.disabled=!total||short||!opened||!!missing
+  pay.lastChild.textContent=missing?' Stok kurang · '+missing:' Catat pembayaran'
   el('change').classList.toggle('short',short&&!!paid)
   el('change').innerHTML='<span>'+(paid&&short?'Kekurangan':'Kembalian')+'</span><b>'+money(total&&paid?Math.abs(paid-total):0)+'</b>'
   for(const b of el('denoms').children)b.setAttribute('aria-pressed',paid===Number(b.dataset.value)&&paid>0)
@@ -168,6 +176,12 @@ function pos(){
    dialog.querySelector('[data-step="-1"]').disabled=n===1
    dialog.querySelector('[data-step="1"]').disabled=n===99
    el('add-food').textContent=(editing?'Simpan':'Tambah')+' · '+money(n*item.price)
+   const draft={...cart}
+   if(editing)delete draft[editing]
+   draft[item.code]=(draft[item.code]||0)+n
+   const missing=stockShortage(draft,inventory()?.remaining||{})
+   el('add-food').disabled=!!missing
+   if(missing)el('warning').textContent='Stok kurang · '+missing
   }
   dialog.onclick=e=>{
    const btn=e.target.closest('button')
@@ -231,8 +245,9 @@ function pos(){
    dialog.innerHTML='<div class="done"><h3>'+safe(result.number)+' tersimpan</h3><p>Tunai '+money(paidAtSale)+' · Total '+money(result.total)+'</p><b>Kembalian '+money(back)+'</b><button class="primary">Transaksi berikutnya</button></div>'
    dialog.onclick=()=>{closeSheet();scrollToPart('register')}
    dialog.showModal()
+   await refresh(true)
   }catch(err){
-   if(err.message.includes('tutup'))await refresh(true)
+   if(/tutup|stok/i.test(err.message))await refresh(true)
    throw err
   }finally{register.inert=false}
  })

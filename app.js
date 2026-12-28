@@ -26,6 +26,20 @@ function orderWhatsApp(data,result){
 const form=$('#order'), bag=$('#bag'), custom=$('#custom')
 const storage='syabab.order.v2'
 let basket={}, selected='', notification, ticket
+const branchInventory=new Map()
+function menuAvailability(){
+ const site=branchInventory.get(selected)
+ for(const btn of all('.grid article button')){
+  const group=btn.closest('article').id.slice(5)
+  const unavailable=site&&(!site.opened||!site.opening?.products?.[group])
+  btn.disabled=!!unavailable
+  btn.textContent=unavailable?(site.opened?'Stok habis':'Gerobak tutup'):'Racik +'
+ }
+}
+function basketShortage(items){
+ const site=branchInventory.get(selected)
+ return site?stockShortage(items,site.opening?.remaining||{}):null
+}
 function restore(){
   try{
     const saved=JSON.parse(localStorage.getItem(storage))
@@ -55,6 +69,7 @@ function save(deferCount=false){
 function syncCart(deferCount=false){
   if(!deferCount)refreshCount()
   $('#branch').value=selected
+  menuAvailability()
   all('#opening-list button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===selected)))
   all('#branches button').forEach(b=>{
     const chosen=b.dataset.id===selected
@@ -383,6 +398,11 @@ form.onsubmit=async e=>{
     return
   }
   if(data.service==='pickup')data.address=''
+  const shortage=basketShortage(basket)
+  if(shortage){
+    $('#fail').textContent='Stok '+shortage+' tidak cukup di '+branches[selected]+'. Ubah racikan, jumlah, atau gerobak.'
+    return
+  }
   if(data.service==='delivery'&&data.address.trim().length<5){
     $('#fail').textContent='Lengkapi alamat pengantaran.'
     form.elements.address.focus()
@@ -492,7 +512,7 @@ if(liveSite||['localhost','127.0.0.1'].includes(location.hostname)){
     if(!stock||!products.length){
       list.textContent=stock?'Belum ada menu dengan stok awal.':c.opened?'Menunggu catatan stok awal.':''
     }else{
-      list.innerHTML='<small>Menu berdasarkan stok saat buka</small>'+products.map(d=>'<span><img src="'+asset(d.id)+'" alt="">'+d.name+'</span>').join('')
+      list.innerHTML='<small>Menu dengan stok tersedia</small>'+products.map(d=>'<span><img src="'+asset(d.id)+'" alt="">'+d.name+'</span>').join('')
     }
   }
   async function showAvailability(){
@@ -502,6 +522,7 @@ if(liveSite||['localhost','127.0.0.1'].includes(location.hostname)){
       if(!response.ok)return
       for(const status of await response.json()){
         const {branch,opened}=status
+        branchInventory.set(branch,status)
         const option=Array.from($('#branch').options).find(o=>o.value===branch)
         if(!option||!Object.hasOwn(branches,branch))continue
         renderOpening(status)
@@ -517,6 +538,7 @@ if(liveSite||['localhost','127.0.0.1'].includes(location.hostname)){
           clock.textContent=openingText(status)
         }
       }
+      menuAvailability()
     }catch{}
   }
   showAvailability()
