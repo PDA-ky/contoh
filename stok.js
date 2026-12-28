@@ -3,11 +3,11 @@ const stockArt={
  Burger:0,Bandung:'bandung-panggang',Classic:'biasa-panggang',Mini:2,Sedang:2,Besar:2,'Daging burger':6,Telur:7,
  Mayones:14,'Saus tomat':12,'Saus cabai':13,Meses:11,Mentega:17,Keju:8,Abon:9,'Susu putih':16,'Susu coklat':15,
  Selada:3,Timun:5,Tomat:4,Nanas:21,Pandan:19,Srikaya:18,Strawberry:23,'Blue Berry':20,Kacang:22,
- 'Roti berjamur':'roti-biasa'
+ 'Roti yang berjamur':'roti-biasa'
 }
 const supplyArt={
  'Tisu':'M3 11h18v10H3z M7 14h10 M8 11C9 7 4 4 4 4q5-2 8 2 5-4 8-2-5 4-4 7',
- 'Kotak kebab':'M2 8l6-5h14l-6 5z M2 8v12h14V8 M16 20l6-5V3 M7 12h4',
+ 'Kotak kebab baru':'M2 8l6-5h14l-6 5z M2 8v12h14V8 M16 20l6-5V3 M7 12h4',
  'Kertas bungkus':'M5 3h10l5 5v13H5z M15 3v6h5 M9 13h7 M9 17h5',
  'Plastik':'M4 4h4v5h8V4h4l1 17H3z M8 14q4 4 8 0',
  'Sarung tangan':'M7 21q-6-7-5-10 1-2 4 2V5q1-3 3 0v5-7q2-2 3 0v7-6q2-2 3 0v7-4q3-2 3 1v9l-2 4z',
