@@ -4,6 +4,7 @@ CREATE TABLE limits(id TEXT PRIMARY KEY,n INTEGER);
 CREATE TABLE carts(branch TEXT PRIMARY KEY,opened INTEGER DEFAULT 1);
 INSERT INTO carts(branch) VALUES('aphen'),('kuta-padang');
 CREATE TABLE reports(id INTEGER PRIMARY KEY,branch TEXT,author TEXT,kind TEXT,stock TEXT,created INTEGER DEFAULT(unixepoch()));
+ALTER TABLE reports ADD COLUMN detail TEXT;
 CREATE TABLE attendance(id INTEGER PRIMARY KEY,email TEXT,branch TEXT,arrived INTEGER DEFAULT(unixepoch()),departed INTEGER);
 CREATE UNIQUE INDEX active_shift ON attendance(email) WHERE departed IS NULL;
 CREATE TABLE orders(id INTEGER PRIMARY KEY,ticket TEXT UNIQUE,branch TEXT,source TEXT,customer TEXT,phone TEXT,address TEXT,service TEXT,items TEXT,total INTEGER,state TEXT,created INTEGER DEFAULT(unixepoch()));

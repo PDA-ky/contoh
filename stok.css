@@ -96,3 +96,28 @@
 .egg-adjust small{display:block;color:#587569;margin-top:3px}
 .egg-adjust .stock-step{width:auto;display:flex;align-items:center;gap:10px}
 .egg-adjust strong{min-width:2ch;text-align:center;color:#087e55}
+#inventory .supplies{grid-template-columns:repeat(auto-fill,minmax(min(100%,186px),1fr));gap:10px}
+.stock-entry{padding:13px 11px;gap:7px;justify-items:stretch;text-align:left}
+.stock-entry .stock-img{height:46px;justify-content:start}
+.stock-entry .stock-img img{height:46px}
+.stock-entry .stock-img i{width:76px}
+#team .stock-entry .stock-img svg{width:38px;height:38px}
+.stock-entry b{font-size:15px;min-height:0}
+.stock-entry .stock-caption{font-size:12px;font-weight:600;color:#587065}
+.stock-entry>small{font-size:11px;color:#63766b}
+#team .stock-entry>input,#team .stock-entry>select{width:100%;height:48px;margin:0;padding:8px 12px;background:white;border:1px solid #cbded3;border-radius:12px;font-size:16px;color:#193c2f}
+.stock-status{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;width:100%}
+.stock-status label{position:relative;cursor:pointer}
+.stock-status input{position:absolute;opacity:0;width:1px;height:1px}
+.stock-status span{display:grid;place-items:center;min-height:42px;background:white;border:1px solid #cbded3;border-radius:11px;font-size:12px;font-weight:650;color:#3c5c4d}
+.stock-status input:checked+span{background:#dbf3e8;color:#075c3f;border-color:#087e55;box-shadow:inset 0 0 0 1px #087e55}
+.stock-status input:focus-visible+span{outline:3px solid #d58918;outline-offset:2px}
+#stock-needs{margin-top:22px;padding:12px 15px;border-radius:14px;background:#fff6dc;color:#62450e;font-size:13px}
+@media(max-width:560px){
+ #inventory .supplies{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #inventory .supplies .stock-entry:has(>input){grid-column:auto}
+ #inventory .supplies .stock-entry:has(.stock-status),#inventory .supplies .stock-entry:has(>select){grid-column:1/-1}
+ .stock-entry{padding:11px 9px}
+ .stock-entry b{min-height:0}
+ #team .stock-entry>input{min-width:0}
+}

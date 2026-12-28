@@ -33,7 +33,10 @@ async function current(location=branch){
  return (await request('branches')).find(c=>c.branch===location).opening
 }
 const bun='Roti · Burger',classic='Roti · Classic',egg='Protein · Telur',patty='Protein · Daging burger'
-const initial={[bun]:2,'Roti · Bandung':10,[classic]:1,'Tortila · Mini':1,'Tortila · Sedang':2,'Tortila · Besar':3,[egg]:3,[patty]:1,'Pemeriksaan · Roti yang berjamur':'-'}
+const statusNames=new Set(['Kertas bungkus','Plastik','Sarung tangan','Clink pembersih kaca','Sabun cuci','Mata pisau','Selada','Timun','Srikaya','Strawberry'])
+const groups=(await request('me',{})).materials.Buka
+const initial=Object.fromEntries(Object.entries(groups).flatMap(([group,items])=>items.map(item=>[group+' · '+item,['Gas','Daging'].includes(group)?'Masih banyak':statusNames.has(item)?'Aman':'1'])))
+Object.assign(initial,{[bun]:2,'Roti · Bandung':10,[classic]:1,'Tortila · Mini':1,'Tortila · Sedang':2,'Tortila · Besar':3,[egg]:3,[patty]:1})
 async function open(location){
  const {at}=await request('openCart',{branch:location})
  assert(at)
@@ -121,4 +124,29 @@ assert.equal(purchase('Tortila Mini').state,'Diterima')
 assert.equal((await current()).remaining[bun],2)
 assert.equal((await current()).remaining[patty],1)
 assert.equal((await current()).remaining[classic],1)
+const closing={...initial,
+ 'Stok sisa · Mayones':'1','Stok sisa · Saus tomat':'0','Stok sisa · Keju':'0',
+ 'Roti · Burger':'4','Roti · Bandung':'1','Roti · Classic':'1',
+ 'Tortila · Mini':'2','Tortila · Sedang':'9','Tortila · Besar':'7',
+ 'Protein · Daging burger':'11','Protein · Telur':'5',
+ 'Sayur · Selada':'Habis','Sayur · Timun':'Habis',
+ 'Selai · Srikaya':'Beli',
+ 'Daging · Kondisi daging kebab':'Habis total',
+ 'Gas · Gas Kompor':'Setengah lagi','Gas · Gas Masak Daging Kebab':'Habis total'
+}
+await request('stock',{branch,kind:'Tutup',stock:{...closing,'Stok sisa · Mayones':''}},400)
+await request('stock',{branch,kind:'Tutup',stock:closing})
+assert.equal(purchase('Saus tomat').state,'Diminta')
+assert.equal(purchase('Keju').state,'Diminta')
+assert.equal(purchase('Srikaya').state,'Diminta')
+assert.equal(purchase('daging kebab').state,'Diminta')
+assert.equal(purchase('Mayones'),undefined)
+assert.equal(purchase('Gas Gas Kompor'),undefined)
+assert.equal(purchase('Gas Gas Masak Daging Kebab').state,'Diminta')
+assert.equal(db.prepare("SELECT count(*) AS n FROM reports WHERE branch=? AND kind='Tutup'").get(branch).n,1)
+const closingDetail=JSON.parse(db.prepare("SELECT detail FROM reports WHERE branch=? AND kind='Tutup'").get(branch).detail)
+assert.equal(closingDetail.opening[bun],'2')
+assert.equal(closingDetail.system[classic],1)
+assert(closingDetail.openingAt)
+await request('stock',{branch,kind:'Tutup',stock:closing},409)
 console.log('OK: recipes, branches, opening, combined stock, retry, reservation, cancellation, physical sale, purchases, oversell and reset')

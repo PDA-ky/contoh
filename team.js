@@ -285,12 +285,18 @@ function account(){
 const badge=c=>'<span class="tag '+(c.opened?'open':'')+'">'+branches[c.branch]+' · '+(c.opened?'Buka':'Tutup')+'</span>'
 function report(r){
  let text='*Stok '+r.kind+' · '+branches[r.branch]+'*\n'+date(r.created)+' · '+r.author+'\n',last=''
+ const needed=[]
  for(const [key,v] of JSON.parse(r.stock)){
   const [group,label]=key.split(' · ')
   if(last!==group)text+='\n*'+group+'*\n'
   last=group
   text+=label+': '+v+'\n'
+  if(v==='0'||v==='Beli'||v==='Habis'||v==='Habis total')needed.push(label)
  }
+ const detail=r.detail?JSON.parse(r.detail):null
+ if(detail?.openingAt)text+='\nBuka: '+date(detail.openingAt)+'\nTutup: '+date(r.created)+'\n'
+ if(detail?.sales?.length)text+='\n*Penjualan*\n'+detail.sales.map(s=>s.method+': '+s.count+' transaksi · '+money(s.total)).join('\n')+'\n'
+ text+='\n*Perlu dibeli*\n'+([...new Set(needed)].join(', ')||'Tidak ada')+'\n'
  return text
 }
 run(async()=>{try{await boot()}catch(e){if(e.message!=='Masuk kembali untuk melanjutkan.')throw e}})

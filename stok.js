@@ -42,7 +42,8 @@ function shiftButtons(c,one=false){
 }
 function openingBoard(){
  return '<div class="stock-today">'+data.carts.map(c=>{
-  const rows=Object.entries(c.opening?.remaining||{})
+  const counted=new Set((c.opening?.entries||[]).filter(([,value])=>/^\d+$/.test(value)).map(([key])=>key))
+  const rows=Object.entries(c.opening?.remaining||{}).filter(([key])=>counted.has(key))
   const chips=rows.filter(([k])=>!k.startsWith('Pemeriksaan')).map(([k,v])=>{
    const [g,l]=k.split(' · ')
    const name=g==='Tortila'?'Tortila '+l.toLowerCase():g==='Roti'?'Roti '+l:l
@@ -63,17 +64,23 @@ function stock(showFirst=false,edit){
  }).join('')}</div>
  ${admin?'<div class="stock-adjustments">'+data.carts.filter(c=>c.opened&&c.opening?.remaining).map(c=>'<section class="tile egg-adjust"><div><b>Telur · '+shortBranch(c.branch)+'</b><small>Sisa tersedia '+(c.opening.remaining['Protein · Telur']||0)+' butir</small></div><div class="stock-step"><button type="button" data-egg="-1" data-branch="'+c.branch+'" aria-label="Kurangi stok telur '+shortBranch(c.branch)+'">−</button><strong>'+(c.opening.remaining['Protein · Telur']||0)+'</strong><button type="button" data-egg="1" data-branch="'+c.branch+'" aria-label="Tambah stok telur '+shortBranch(c.branch)+'">+</button></div></section>').join('')+'</div>':''}
  <div id="sheet"></div>
- ${one&&['finance','all'].includes(me.branch)?'<details id="stock-limits" class="tile"><summary>Atur batas aman roti dan tortila</summary><div></div></details>':''}
+ ${one&&['finance','all'].includes(me.branch)?'<details id="stock-limits" class="tile"><summary>Pengaturan batas aman</summary><p>Batas aman hanya menjadi peringatan saat stok menipis.</p><div></div></details>':''}
  <div class="row history-head"><h3>Riwayat stok</h3><div id="stock-tabs">${['Semua','Buka','Tutup'].map((v,i)=>'<button aria-pressed="'+(!i)+'">'+v+'</button>').join('')}</div></div>
  <div id="stock-history"></div></div>`
  function history(kind){
   const rows=data.reports.filter(r=>kind==='Semua'||r.kind===kind)
   el('stock-history').innerHTML=rows.map((r,i)=>{
    const text=report(r),items=JSON.parse(r.stock)
+   const detail=r.detail?JSON.parse(r.detail):null
+   const figures=detail?items.filter(([key,value])=>/^\d+$/.test(value)&&Number.isFinite(detail.system[key])).map(([key,value])=>{
+    const initial=detail.opening[key]??'—',used=detail.used[key]??0,system=detail.system[key],difference=Number(value)-system
+    return '<div><span>'+safe(key)+'</span><small>Awal '+safe(initial)+' · Terpakai '+used+' · Sistem '+system+' · Aktual '+safe(value)+' · Selisih '+(difference>=0?'+':'')+difference+'</small></div>'
+   }).join(''):''
    if(!items.length)return '<details><summary><span class="tag open">Buka</span><span>'+shortBranch(r.branch)+'<small>'+date(r.created)+' · '+safe(r.author)+'</small></span>'+icon('down')+'</summary><p>Jam buka tercatat. Stok awal belum diisi.</p></details>'
    return `<details ${showFirst&&!i?'open':''}>
     <summary><span class="tag ${r.kind==='Buka'?'open':''}">${r.kind}</span><span>${shortBranch(r.branch)}<small>${date(r.created)} · ${safe(r.author)}</small></span>${icon('down')}</summary>
     <div class="report-list">${items.map(([k,v])=>{const [g,l]=k.split(' · ');return '<div>'+stockImage(g,l)+'<span>'+safe(k)+'</span><b>'+safe(v)+'</b></div>'}).join('')}</div>
+    ${figures?'<details class="report-calculation"><summary>Lihat perhitungan stok</summary>'+figures+'</details>':''}
     <div class="share-stock"><a class="primary" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(text)}">Kirim ke grup WhatsApp ${icon('arrow')}</a><button data-copy="${i}">Salin laporan</button></div>
     <small>Pilih grup tujuan di WhatsApp, lalu tekan Kirim.</small>
    </details>`
@@ -113,72 +120,38 @@ function stock(showFirst=false,edit){
  if(!c.opened||kind==='Buka'&&(!c.opening||c.opening.entries.length))return
  {
   const groups=Object.entries(me.materials[kind])
-  const beginning=Object.fromEntries(c.opening?.entries||[])
-  const sales=(data.orders||[]).filter(o=>o.branch===branch&&o.opening_id===c.opening?.id&&o.paid&&o.state!=='Batal')
-  const used={}
-  for(const sale of sales){
-   for(const [key,n] of Object.entries(JSON.parse(sale.stock_use||'{}')))used[key]=(used[key]||0)+n
-  }
-  const cashSales=sales.filter(o=>o.method==='Tunai')
-  const qrSales=sales.filter(o=>o.method==='QRIS')
-  const sum=rows=>rows.reduce((n,o)=>n+o.total+(o.fee||0)+(o.pay_code||0),0)
-  const closeStats=kind==='Tutup'?'<div class="closing-stats"><div><small>Transaksi</small><strong>'+sales.length+'</strong></div><div><small>Tunai</small><strong>'+money(sum(cashSales))+'</strong></div><div><small>QRIS</small><strong>'+money(sum(qrSales))+'</strong></div></div>':''
+  const statusItems=new Set(['Stok sisa · Kertas bungkus','Stok sisa · Plastik','Stok sisa · Sarung tangan','Stok sisa · Clink pembersih kaca','Stok sisa · Sabun cuci','Stok sisa · Mata pisau','Sayur · Selada','Sayur · Timun','Selai · Srikaya','Selai · Strawberry'])
   const field=(group,label)=>{
    const name=group+' · '+label
    const cond=['Daging','Gas'].includes(group)
-   const note=group==='Pemeriksaan'
-   const free=kind==='Tutup'&&!cond
-   const attrs='required aria-label="'+name+'" name="'+name+'"'
-   const control=cond?'<select '+attrs+'><option value="">Pilih kondisi</option><option>Masih banyak</option><option>Setengah lagi</option><option>Sedikit lagi</option><option>Habis total</option></select>':
-    note?'<input '+attrs+' maxlength="100" placeholder="Jumlah atau –">':
-    '<div class="stock-step"><button type="button" data-delta="-1" aria-label="Kurangi '+label+'">−</button><input '+attrs+' inputmode="numeric" placeholder="–" maxlength="'+(free?100:6)+'" '+(free?'':'pattern="[0-9]{1,6}"')+'><button type="button" data-delta="1" aria-label="Tambah '+label+'">+</button></div>'
-   const expected=c.opening?.remaining?.[name]
-   const comparison=kind==='Tutup'&&Number.isFinite(expected)?'<div class="stock-compare"><small>Awal '+(beginning[name]||0)+'</small><small>Terpakai '+(used[name]||0)+'</small><small>Sistem '+expected+'</small><small class="variance">Selisih —</small></div>':''
-   return '<div class="supply">'+stockImage(group,label)+'<b>'+label+'</b>'+comparison+control+(free?'<div class="marks"><button type="button">Aman</button><button type="button">Habis</button><button type="button">Beli</button></div>':'')+'</div>'
+   const status=statusItems.has(name)
+   const title=group==='Tortila'?'Tortila '+label:label
+   const caption=cond?'Kondisi barang':status?'Kondisi barang':'Jumlah stok yang '+(kind==='Buka'?'ada saat buka':'tersisa')
+   const attrs='name="'+name+'" aria-label="'+title+'"'
+   const control=cond?'<select data-stock-field required '+attrs+'><option value="">Pilih kondisi</option><option>Masih banyak</option><option>Setengah lagi</option><option>Sedikit lagi</option><option>Habis total</option></select>':
+    status?'<div class="stock-status" data-stock-field role="radiogroup" aria-label="'+title+'">'+['Aman','Beli','Habis'].map((value,i)=>'<label><input type="radio" '+attrs+' value="'+value+'" '+(!i?'required':'')+'><span>'+value+'</span></label>').join('')+'</div>':
+    '<input data-stock-field required '+attrs+' type="number" inputmode="numeric" min="0" max="999999" step="1" placeholder="Isi jumlah">'
+   return '<div class="supply stock-entry">'+stockImage(group,label)+'<b>'+title+'</b><label class="stock-caption">'+caption+'</label>'+control+(cond||status?'':'<small>Isi 0 jika habis.</small>')+'</div>'
   }
   el('sheet').innerHTML=`<form class="stock-form enter"><div class="row"><h3>Stok ${kind.toLowerCase()} · ${shortBranch(branch)}</h3><button type="button" id="discard">Batal</button></div>
    <p class="opening-stamp">${startLabel(c)}</p>
-   ${closeStats}
-   <p class="muted">${kind==='Tutup'?'Hitung sisa fisik. Isi jumlah atau pilih Aman, Beli, atau Habis. Catat kondisi masing-masing tabung gas.':'Isi jumlah aktual. Gunakan 0 jika tidak tersisa.'}</p>
-   ${groups.map(([g,fields])=>'<h4>'+g+'</h4><div class="supplies">'+fields.map(l=>field(g,l)).join('')+'</div>').join('')}
-   <div class="stock-save"><span id="progress"></span><button class="primary">${kind==='Buka'?'Simpan stok buka':'Simpan &amp; tutup gerobak'}</button></div></form>`
-  const f=el('sheet').firstChild,fields=[...f.querySelectorAll('[name]')]
-  let targets={}
-  api('targets',{branch}).then(values=>{targets=values;progress()}).catch(()=>{})
+   <p class="muted">Isi jumlah sebenarnya atau pilih satu kondisi untuk setiap barang.</p>
+   ${groups.map(([g,fields])=>'<h4>'+({ 'Stok sisa':'Bahan stok umum',Daging:'Kondisi daging kebab',Gas:'Kondisi gas' }[g]||g)+'</h4><div class="supplies">'+fields.map(l=>field(g,l)).join('')+'</div>').join('')}
+   <div id="stock-needs" role="status"></div>
+   <div class="stock-save"><span id="progress" role="status"></span><button class="primary">${kind==='Buka'?'Simpan stok buka':'Simpan &amp; tutup gerobak'}</button></div></form>`
+  const f=el('sheet').firstChild,fields=[...f.querySelectorAll('[data-stock-field]')]
   function progress(){
-   const n=fields.filter(i=>i.value.trim()&&i.validity.valid).length
+   const n=fields.filter(i=>i.matches('input,select')?i.value!==''&&i.validity.valid:!!i.querySelector(':checked')).length
    el('progress').textContent=n+' / '+fields.length+' terisi'
-   for(const input of fields){
-    const expected=c.opening?.remaining?.[input.name]
-    const variance=input.closest('.supply').querySelector('.variance')
-    if(variance){
-     const actual=/^\d+$/.test(input.value)?Number(input.value):null
-     variance.textContent=actual===null?'Selisih —':'Selisih '+(actual-expected>=0?'+':'')+(actual-expected)
-    }
-    if(!targets[input.name])continue
-    const parent=input.closest('.supply')
-    let hint=parent.querySelector('.target-hint')
-    if(!hint){hint=document.createElement('small');hint.className='target-hint';parent.append(hint)}
-    const count=/^\d+$/.test(input.value)?Number(input.value):['Beli','Habis'].includes(input.value)?0:null
-    const gap=targets[input.name]-(count??0)
-    hint.textContent='Batas aman '+targets[input.name]+(count===null?'':gap>0?' · Kurang '+gap:' · Aman')
-   }
+   const needed=[...new FormData(f)].filter(([,v])=>v==='0'||v==='Beli'||v==='Habis'||v==='Habis total').map(([key])=>key.split(' · ')[1])
+   el('stock-needs').textContent=needed.length?'Perlu dibeli · '+[...new Set(needed)].join(', '):'Belum ada barang habis atau bertanda Beli.'
   }
   progress()
-  f.oninput=e=>{
-   f.dataset.dirty='1'
-   const field=e.target.closest('.supply')
-   for(const btn of field.querySelectorAll('.marks button'))btn.setAttribute('aria-pressed',btn.textContent===e.target.value)
-   progress()
-  }
+  f.oninput=()=>{f.dataset.dirty='1';progress()}
+  f.onchange=f.oninput
   f.onclick=e=>{
    const btn=e.target.closest('button[type=button]')
-   if(!btn)return
-   if(btn.id==='discard'){if(leave())el('sheet').innerHTML='';return}
-   const input=btn.closest('.supply').querySelector('input')
-   input.value=btn.dataset.delta?Math.min(999999,Math.max(0,(Number(input.value)||0)+Number(btn.dataset.delta))):btn.textContent
-   input.dispatchEvent(new Event('input',{bubbles:true}))
-   if(!matchMedia('(prefers-reduced-motion:reduce)').matches)input.animate([{scale:1},{scale:1.12},{scale:1}],{duration:215})
+   if(btn?.id==='discard'&&leave())el('sheet').innerHTML=''
   }
   f.onsubmit=e=>{
    e.preventDefault()

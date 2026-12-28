@@ -1,10 +1,13 @@
 import {resolveItem,stockIngredients} from '../../menu.js'
 const branches=['aphen','kuta-padang']
 const materials={
- Buka:{Roti:['Burger','Bandung','Classic'],Tortila:['Mini','Sedang','Besar'],Protein:['Daging burger','Telur'],Pemeriksaan:['Roti yang berjamur']},
+ Buka:{},
  Tutup:{'Stok sisa':['Mayones','Saus tomat','Saus cabai','Tisu','Meses','Mentega','Keju','Abon','Kotak kebab baru','Susu putih','Susu coklat','Kertas bungkus','Plastik','Sarung tangan','Clink pembersih kaca','Sabun cuci','Mata pisau'],Roti:['Burger','Bandung','Classic'],Daging:['Kondisi daging kebab'],Tortila:['Mini','Sedang','Besar'],Protein:['Daging burger','Telur'],Sayur:['Selada','Timun','Tomat'],Selai:['Nanas','Pandan','Srikaya','Strawberry','Blue Berry','Meses','Kacang','Keju'],Gas:['Kondisi gas']}
 }
 materials.Tutup.Gas=['Gas Kompor','Gas Masak Daging Kebab']
+materials.Buka=materials.Tutup
+const statusItems=new Set(['Stok sisa · Kertas bungkus','Stok sisa · Plastik','Stok sisa · Sarung tangan','Stok sisa · Clink pembersih kaca','Stok sisa · Sabun cuci','Stok sisa · Mata pisau','Sayur · Selada','Sayur · Timun','Selai · Srikaya','Selai · Strawberry'])
+const conditionGroups=new Set(['Gas','Daging'])
 const targetKeys=Object.entries(materials.Tutup).flatMap(([g,items])=>items.map(k=>g+' · '+k))
 function stockTargets(branch,rows){
  const targets=Object.fromEntries(targetKeys.map(k=>[k,1]))
@@ -481,12 +484,22 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
    const key=group+' · '+field
    const v=String(d.stock?.[key]??'').trim()
    check(v&&v.length<=100)
-   if(['Gas','Daging'].includes(group))check(['Masih banyak','Setengah lagi','Sedikit lagi','Habis total'].includes(v))
-   if(d.kind==='Buka'&&group!=='Pemeriksaan')check(/^\d{1,6}$/.test(v))
-   if(d.kind==='Tutup'&&!['Gas','Daging'].includes(group))check(/^\d{1,6}$|^(Aman|Habis|Beli)$/i.test(v),'Isi jumlah atau pilih Aman, Habis, atau Beli.')
+   if(conditionGroups.has(group))check(['Masih banyak','Setengah lagi','Sedikit lagi','Habis total'].includes(v))
+   else if(statusItems.has(key))check(['Aman','Beli','Habis'].includes(v))
+   else check(/^\d{1,6}$/.test(v),'Isi jumlah barang dengan angka, termasuk 0 jika habis.')
    return [key,v]
   }))
   const open=+(d.kind==='Buka')
+  let detail=null
+  if(!open){
+   const opening=await stmt("SELECT id,created,stock FROM reports WHERE branch=? AND kind='Buka' ORDER BY id DESC LIMIT 1",b).first()
+   const [used,system,sales]=await Promise.all([
+    opening?list("SELECT j.key AS item,sum(j.value) AS qty FROM orders o,json_each(o.stock_use) j WHERE o.opening_id=? AND o.paid=1 AND o.state<>'Batal' GROUP BY j.key",opening.id):[],
+    opening?list('SELECT item,physical FROM inventory_balance WHERE opening_id=?',opening.id):[],
+    opening?list("SELECT method,count(*) AS count,sum(total+coalesce(fee,0)+pay_code) AS total FROM orders WHERE opening_id=? AND paid=1 AND state<>'Batal' GROUP BY method",opening.id):[]
+   ])
+   detail=JSON.stringify({openingAt:opening?.created||null,opening:Object.fromEntries(JSON.parse(opening?.stock||'[]')),used:Object.fromEntries(used.map(row=>[row.item,row.qty])),system:Object.fromEntries(system.map(row=>[row.item,row.physical])),sales})
+  }
   const targets=stockTargets(b,await list('SELECT item,target FROM inventory_targets WHERE branch=?',b))
   const shortages=new Map()
   for(const [k,v] of values){
@@ -510,7 +523,7 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
    return reply({ok:true,requested:batch.slice(0,-1).filter(r=>r.meta.changes).length})
   }
   const [report,...results]=await DB.batch([
-   stmt('INSERT INTO reports(branch,author,kind,stock) SELECT branch,?,?,? FROM carts WHERE branch=? AND opened<>?',user.name,d.kind,JSON.stringify(values),b,open),
+   stmt('INSERT INTO reports(branch,author,kind,stock,detail) SELECT branch,?,?,?,? FROM carts WHERE branch=? AND opened<>?',user.name,d.kind,JSON.stringify(values),detail,b,open),
    ...missing.map(([item,qty])=>stmt("INSERT INTO purchases(branch,item,qty,note,author) SELECT branch,?,?,?,? FROM carts WHERE branch=? AND opened<>? ON CONFLICT DO UPDATE SET qty=excluded.qty WHERE purchases.state='Diminta'",item,String(qty),'Laporan stok '+d.kind.toLowerCase(),user.name,b,open)),
    stmt('UPDATE carts SET opened=? WHERE branch=? AND opened<>?',open,b,open)
   ])
