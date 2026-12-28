@@ -127,7 +127,7 @@ const activeState=o=>!['Batal','Selesai'].includes(o.state)
 function ticketButtons(o){
  const live=activeState(o),staff=me.branch!=='finance'
  const delivery=o.service==='delivery'
- const next=o.tracked?{Baru:['Terima','Diterima'],Diterima:['Mulai buat','Dibuat'],Dibuat:delivery?['Antar','Diantar']:['Siap diambil','Siap diambil']}[o.state]:transitions[o.state]
+ const next=o.tracked?{Baru:['Terima','Diterima'],Diterima:['Mulai buat','Dibuat'],Dibuat:delivery?['Antar','Diantar']:['Siap diambil','Siap diambil'],Diantar:['Tandai sampai','Sampai']}[o.state]:transitions[o.state]
  const cancel=live&&staff&&!o.paid&&o.reported!==1&&!o.received
  const locked=o.tracked&&o.state==='Diterima'&&!o.paid
  const amount=o.total+(o.fee||0)+(o.pay_code||0)
@@ -197,7 +197,8 @@ function processOrder(e){
   if(!confirm('Tetapkan '+message+' untuk KS-'+id+'? Setelah ditambah kode unik Rp100–999, total dikirim ke pelanggan dan tidak bisa diubah.'))return
  }else if(btn.hasAttribute('data-proof')){
   return reviewProof(o)
- }else if(body.state==='Batal'&&!confirm('Batalkan pesanan KS-'+id+'?'))return
+ }else if(body.state==='Sampai'&&!confirm('Pesanan KS-'+id+' sudah sampai di alamat pelanggan? Pelanggan akan diminta mengonfirmasi penerimaan.'))return
+ else if(body.state==='Batal'&&!confirm('Batalkan pesanan KS-'+id+'?'))return
  run(async()=>{
   el('incoming').hidden=true
   serial++
@@ -232,7 +233,7 @@ function orderCard(o){
 }
 function orders(auto=false){
  const list=data.orders
- const tabs=['Aktif','Baru','Diterima','Dibuat','Diantar','Siap diambil','Selesai','Batal']
+ const tabs=['Aktif','Baru','Diterima','Dibuat','Diantar','Sampai','Siap diambil','Selesai','Batal']
  const matches=(o,t)=>t==='Aktif'?activeState(o):(o.state==='Diproses'?'Dibuat':o.state)===t
  if(!auto||!el('queue')){
   view.innerHTML=`<div class="queue-toolbar">

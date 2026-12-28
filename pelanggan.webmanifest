@@ -1,0 +1,21 @@
+{
+  "id": "/bayar",
+  "name": "Pesanan Kebab Syabab",
+  "short_name": "Pesanan KS",
+  "lang": "id",
+  "display": "standalone",
+  "background_color": "#fff8e8",
+  "theme_color": "#fff8e8",
+  "icons": [
+    {
+      "sizes": "192x192",
+      "src": "/assets/team-192.png",
+      "type": "image/png"
+    },
+    {
+      "sizes": "512x512",
+      "src": "/assets/team-512.png",
+      "type": "image/png"
+    }
+  ]
+}

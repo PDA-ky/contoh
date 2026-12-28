@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="/assets/team-192.png">
+<link rel="manifest" href="/pelanggan.webmanifest">
 <meta name="theme-color" content="#fff8e8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Pembayaran • Kebab Syabab</title>
@@ -99,11 +102,14 @@ summary{cursor:pointer;font-size:14px;color:#85503c;padding:6px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 <script src="/assets/qr.js" defer></script>
-<script src="/bayar.js?v=2" defer></script>
+<link rel="stylesheet" href="/perjalanan.css?v=1">
+<script src="/tahap.js?v=1" defer></script>
+<script src="/perjalanan.js?v=1" defer></script>
+<script src="/bayar.js?v=3" defer></script>
 </head>
 <body>
 <header><a href="/"><img src="/assets/logo.webp" alt="Kebab Syabab"></a><a href="/menu">Kembali ke menu ↗</a></header>
-<div id="paid-pop" role="status" hidden><svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><circle cx="24" cy="24" r="23" fill="#ffce33"/><path d="M14 24l7 7 14-15" fill="none" stroke="#193d2c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Pembayaran berhasil!</b><small id="paid-detail"></small></div></div>
+<div id="paid-pop" role="status" aria-live="polite" hidden><svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><circle cx="24" cy="24" r="23" fill="#ffce33"/><path d="M14 24l7 7 14-15" fill="none" stroke="#193d2c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Pembayaran berhasil!</b><small id="paid-detail"></small></div></div>
 <main><h1>Pesanan <em id="number">kamu</em></h1><div id="message" role="status"></div><div id="order-view">Memeriksa pesanan…</div></main>
 <footer><div id="recent"></div><p class="muted">Simpan tautan pribadi ini untuk memantau pesanan. Jangan bagikan kepada orang lain.</p></footer>
 </body>

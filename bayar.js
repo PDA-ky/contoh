@@ -6,7 +6,10 @@ const outlets={aphen:['Alphen','6282247878070'],'kuta-padang':['Kuta Padang','62
 const photos={'Kebab':'kebab-syabab','Burger':'burger-abon','Omelet':'omelet','Roti Bandung':'bandung-panggang','Roti Biasa':'biasa-panggang','Roti Bulat':'bulat-wijen'}
 let recent=[]
 try{recent=JSON.parse(localStorage.getItem('syabab.receipts')||'[]').filter(o=>/^[0-9a-f]{64}$/.test(o.key)&&/^KS-\d+$/.test(o.number))}catch{recent=[]}
-const key=location.hash.slice(1)||recent[0]?.key
+const requested=new URLSearchParams(location.search).get('ks')
+let preferred=recent.find(r=>r.number==='KS-'+requested)?.key
+if(requested&&!preferred&&/^\d+$/.test(requested))try{preferred=localStorage.getItem('ks-order-'+requested)}catch{}
+const key=location.hash.slice(1)||(requested?preferred:recent[0]?.key)||''
 let order,busy=false,version=0
 addEventListener('hashchange',()=>location.reload())
 // Read from the supplied merchant image. Keep all merchant and routing fields intact.
@@ -40,35 +43,67 @@ function showQR(amount,id){
  $('save-qr').href=$('qr').src
 }
 const supportsPush='Notification' in window&&'serviceWorker' in navigator&&'PushManager' in window
-if(supportsPush)navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='paid')sync()})
+const subscriptionFlag='ks-alerts-'+key.slice(-14)
+let enabled=false,noticeTimer
+try{enabled=supportsPush&&Notification.permission==='granted'&&localStorage.getItem(subscriptionFlag)==='on'}catch{}
+if(supportsPush){
+ navigator.serviceWorker.addEventListener('message',e=>{
+  if(e.data==='paid'||e.data?.type==='update'&&(!e.data.id||e.data.id===order?.id))sync()
+ })
+ navigator.serviceWorker.register('/bayar-sw.js',{scope:'/bayar',updateViaCache:'none'}).catch(()=>{})
+}
+function controls(){
+ const button=$('enable-push'),speaker=$('ring')
+ if(!speaker)return
+ speaker.setAttribute('aria-pressed',String(ringer))
+ speaker.textContent=ringer?'Bunyi aktif':'Bunyi mati'
+ speaker.onclick=()=>{
+  ringer=!ringer
+  if(ringer){startAudio();setTimeout(()=>ring('Baru'),100)}
+  try{localStorage.setItem('ks-ring',ringer?'on':'off')}catch{}
+  controls()
+ }
+ button.setAttribute('aria-pressed',String(enabled))
+ button.querySelector('span').textContent=enabled?'Notifikasi aktif':'Aktifkan notifikasi'
+ button.onclick=notifyMe
+}
 async function notifyMe(){
- const button=$('enable-push')
+ const button=$('enable-push'),label=$('push-message')
  button.disabled=true
  try{
-  if(await Notification.requestPermission()!=='granted')throw Error()
-  const post=async endpoint=>{
-   const r=await fetch('/api/track',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,op:'notify',endpoint})})
+  if(!supportsPush||Notification.permission==='denied'||await Notification.requestPermission()!=='granted')throw Error()
+  const post=async (endpoint,remove=false)=>{
+   const r=await fetch('/api/track',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,op:'notify',endpoint,remove})})
    if(!r.ok)throw Error()
    return r.json()
   }
-  await navigator.serviceWorker.register('/bayar-sw.js',{scope:'/bayar'})
-  const reg=await navigator.serviceWorker.ready
+  const reg=await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(reject,8000))])
   const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:(await post()).key})
-  await post(sub.endpoint)
-  button.textContent='Notifikasi pembayaran aktif ✓'
-  try{localStorage.setItem('alert-KS-'+order.id,'1')}catch{}
+  await post(sub.endpoint,enabled)
+  enabled=!enabled
+  try{
+   if(enabled){
+    localStorage.setItem(subscriptionFlag,'on')
+    localStorage.setItem('ks-order-'+order.id,key)
+   }else localStorage.removeItem(subscriptionFlag)
+  }catch{}
+  label.textContent=enabled?'Pembaruan akan dikirim ke perangkat ini.':'Notifikasi perangkat dinonaktifkan.'
  }catch{
-  button.textContent='Notifikasi tidak tersedia. Pantau halaman ini.'
-  button.disabled=false
-  sync()
- }
+  label.textContent=/iPhone|iPad/.test(navigator.userAgent)?'Tambahkan halaman ini ke Layar Utama, buka dari sana, lalu izinkan notifikasi.':'Izinkan notifikasi di pengaturan browser. Status tetap diperbarui di halaman ini.'
+ }finally{button.disabled=false;controls()}
 }
-function succeeded(o){
+function announce(o){
+ const stage=phase(o),[title,desc]=stages[stage]
  const pop=$('paid-pop')
- $('paid-detail').textContent='KS-'+o.id+' · '+money(bill(o))+' · '+(o.state==='Dibuat'?'Pesanan sedang dibuat':o.state)
+ clearTimeout(noticeTimer)
+ pop.hidden=true
+ pop.querySelectorAll('i').forEach(n=>n.remove())
+ pop.querySelector('b').textContent=stage==='Dibuat'?'Pembayaran berhasil!':title
+ $('paid-detail').textContent='KS-'+o.id+' · '+(stage==='Dibuat'?money(bill(o))+' · Pesanan sedang dibuat':desc)
+ void pop.offsetHeight
  pop.hidden=false
- document.title='Pembayaran berhasil • KS-'+o.id
- if(!matchMedia('(prefers-reduced-motion:reduce)').matches){
+ ring(stage)
+ if(['Dibuat','Sampai','Selesai','Siap diambil'].includes(stage)&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
   for(let i=0;i<20;i++){
    const dot=document.createElement('i')
    const a=i*Math.PI/10
@@ -77,7 +112,7 @@ function succeeded(o){
    dot.animate([{transform:'translate(0,0)',opacity:1},{transform:'translate('+Math.cos(a)*112+'px,'+(Math.sin(a)*76+25)+'px) rotate(240deg)',opacity:0}],{duration:860,delay:100+i*6,easing:'ease-out',fill:'both'}).onfinish=()=>dot.remove()
   }
  }
- setTimeout(()=>{pop.hidden=true},4700)
+ noticeTimer=setTimeout(()=>{pop.hidden=true},4700)
 }
 const bill=o=>o.total+o.fee+(o.pay_code||0)
 let upload=''
@@ -85,14 +120,18 @@ let upload=''
 function render(o){
  upload=""
  const delivery=o.service==='delivery',done=o.state==='Selesai',cancel=o.state==='Batal'
- const steps=['Baru','Diterima','Dibuat',delivery?'Diantar':'Siap diambil','Selesai']
+ const steps=['Baru','Diterima','Dibuat',...(delivery?['Diantar','Sampai']:['Siap diambil']),'Selesai']
+ const stage=phase(o),[title,description]=stages[stage]
+ const canReceive=o.paid&&!o.received&&o.state===(delivery?'Sampai':'Siap diambil')
+ const labels={Baru:'Permintaan masuk',Diterima:'Diterima gerobak',Dibuat:'Sedang dibuat',Diantar:'Diantar',Sampai:'Sampai di tujuan',Selesai:'Diterima pelanggan'}
  const i=steps.indexOf(o.state)
  const [branch,phone]=outlets[o.branch]
  const total=bill(o)
  const ready=o.fee!==null
  const chat=text=>'https://wa.me/'+phone+'?text='+encodeURIComponent('Halo Gerobak '+branch+', pesanan KS-'+o.id+'. '+text)
  const wa=(text,label)=>'<a class="btn" target="_blank" rel="noopener noreferrer" href="'+chat(text)+'">'+label+' ↗</a>'
- const rows=JSON.parse(o.items).map(item=>{
+ const items=JSON.parse(o.items)
+ const rows=items.map(item=>{
   const pic=photos[Object.keys(photos).find(k=>item.name.startsWith(k))]||'icon'
   return `<div class="product"><img alt="" src="/assets/${pic}.webp"><div><b>${item.n} × ${esc(item.name)}</b><small>${esc(item.detail)}</small>${item.note?'<small>'+esc(item.note)+'</small>':''}</div><b>${money(item.n*item.price)}</b></div>`
  }).join('')
@@ -100,7 +139,7 @@ function render(o){
  if(!cancel){
   if(o.paid)payment='<p class="hint ok">Lunas · Pembayaran QRIS dikonfirmasi</p>'
   else if(!ready||o.state==='Baru')payment='<p class="hint">'+(delivery?'Gerobak akan mengecek ongkir terlebih dahulu.':'Menunggu gerobak menerima permintaan.')+' QRIS akan tampil otomatis setelah total dikonfirmasi.</p>'
-  else if(o.reported===1)payment='<div class="hint">Bukti sudah dikirim. Tunggu gerobak memeriksa dana masuk. Jangan bayar dua kali.'+(supportsPush?'<button id="enable-push">Aktifkan notifikasi pembayaran</button>':'')+'</div>'
+  else if(o.reported===1)payment='<div class="hint">Bukti sudah dikirim. Tunggu gerobak memeriksa dana masuk. Jangan bayar dua kali.</div>'
   else payment=`<div class="pay-box">
    ${o.reported===2?'<p class="hint">Bukti belum bisa diverifikasi. Unggah ulang bukti yang jelas atau hubungi gerobak. Jangan membayar ulang.</p>':''}
    <h3>Bayar dengan QRIS</h3>
@@ -123,11 +162,15 @@ function render(o){
     <button id="submit-proof" data-op="report" disabled>Kirim bukti</button>
    </div></div>`
  }
+ const heroPic=photos[Object.keys(photos).find(k=>items[0]?.name.startsWith(k))]||'kebab-syabab'
+ const art=scene(stage,heroPic)
+ document.title=title+' · KS-'+o.id
  $('number').textContent='KS-'+o.id
  $('order-view').innerHTML=`<div class="grid"><div>
-  <div class="box hero"><img src="/assets/kebab-syabab.webp" alt=""><p>Gerobak ${branch} · ${delivery?'Antar':'Ambil sendiri'}</p><b>${cancel?'Pesanan dibatalkan':o.received?'Sudah diterima':o.state==='Dibuat'?'Sedang dibuat':o.state==='Baru'?'Permintaan masuk':o.state==='Diterima'?(o.paid?'Lunas':!ready?'Cek ongkir':o.reported===1?'Verifikasi pembayaran':'Menunggu pembayaran'):o.state}</b><p>${cancel?'Hubungi gerobak jika ada pertanyaan.':done?'Terima kasih sudah memesan!':'Status diperbarui otomatis.'}</p></div>
-  ${cancel?'':`<div class="box journey"><h2>Perjalanan pesanan</h2><ol>${steps.map((s,j)=>`<li class="${j<=i||j===4&&o.received?'active':''}"><i>${j<=i||j===4&&o.received?'✓':j+1}</i>${['Permintaan masuk','Diterima gerobak','Sedang dibuat',steps[3],'Diterima pelanggan'][j]}</li>`).join('')}</ol>
-  ${i===3&&!o.received?'<button data-op="receive">Saya sudah menerima pesanan</button>':''}</div>`}
+  <div class="box hero ${art.startsWith('<svg')?'art':''} ${canReceive||done?'arrived':''}" data-stage="${stage}">${art}<p>Gerobak ${branch} · ${delivery?'Antar':'Ambil sendiri'}</p><b>${title}</b><p>${description}</p></div>
+  ${canReceive?'<button data-op="receive">Konfirmasi pesanan diterima</button>':''}
+  ${cancel||done?'':`<div class="prefs"><button id="enable-push"><svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 17h18l-2-4V9a7 7 0 0 0-14 0v4zM10 20q2 3 4 0"/></svg><span>Aktifkan notifikasi</span></button><button id="ring"></button><small id="push-message" role="status"></small></div>`}
+  ${cancel?'':`<div class="box journey"><h2>Perjalanan pesanan</h2><ol>${steps.map((s,j)=>`<li class="${j<=i?'active':''}" ${j===i&&!done?'aria-current="step"':''}><i>${j<=i?'✓':j+1}</i>${labels[s]||s}</li>`).join('')}</ol></div>`}
  </div><div><div class="box bill"><h2>Rincian pesanan</h2>${rows}
   <div class="row">Harga produk <b>${money(o.total)}</b></div>
   ${delivery?'<div class="row">Ongkir <b>'+(ready?money(o.fee):'Menunggu gerobak')+'</b></div>':''}
@@ -137,10 +180,7 @@ function render(o){
   ${payment}
   ${wa('Saya ingin menanyakan pesanan saya.','Hubungi gerobak')}
  </div></div></div>`
- if($('enable-push')){
-  $('enable-push').onclick=notifyMe
-  try{if(localStorage.getItem('alert-KS-'+o.id)&&Notification.permission==='granted')$('enable-push').textContent='Notifikasi pembayaran aktif ✓'}catch{}
- }
+ controls()
  if($('proof')){
   const grid=$('order-view').firstElementChild
   grid.classList.add('checkout')
@@ -214,7 +254,7 @@ async function prepareProof(){
 }
 async function sync(op,proof){
  if(busy && (!op || busy!=='poll'))return
- if(!key){$('order-view').textContent='Buka tautan pembayaran setelah membuat pesanan.';return}
+ if(!key){$('order-view').textContent=requested?'Buka tautan asli pesanan dari perangkat yang digunakan saat memesan.':'Buka tautan pembayaran setelah membuat pesanan.';return}
  const current=++version
  busy=op||'poll'
  try{
@@ -226,9 +266,9 @@ async function sync(op,proof){
   if(JSON.stringify(order)!==JSON.stringify(next)){
    const y=scrollY
    render(next)
-   if(next.paid&&order&&!order.paid){
-    succeeded(next)
-    scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})
+   if(order&&phase(next)!==phase(order)){
+    announce(next)
+    if(next.paid||next.state==='Batal'||next.reported===1)scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})
    }else if(order)scrollTo(0,y)
    order=next
   }
@@ -252,5 +292,5 @@ $('order-view').onclick=e=>{
  }
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})
-setInterval(()=>{if(!document.hidden&&!['Selesai','Batal'].includes(order?.state))sync()},3500)
+setInterval(()=>{if(!document.hidden&&!['Selesai','Batal'].includes(order?.state))sync()},3000)
 sync()

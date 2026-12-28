@@ -146,7 +146,7 @@ async function refresh(auto=false){
  if(id!==serial)return
  if(auto&&JSON.stringify(data)===JSON.stringify(next))return
  data=next
- const active=data.active??data.orders.filter(o=>['Baru','Diterima','Diproses','Dibuat','Diantar','Siap diambil'].includes(o.state)).length
+ const active=data.active??data.orders.filter(o=>['Baru','Diterima','Diproses','Dibuat','Diantar','Sampai','Siap diambil'].includes(o.state)).length
  el('bell').classList.toggle('pending',active>0)
  el('bell').title=active+' pesanan aktif'
  el('bell').setAttribute('aria-label',el('bell').title)

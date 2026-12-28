@@ -1,0 +1,50 @@
+.hero.art{padding:24px 43% 24px 24px;min-height:190px;display:flex;justify-content:center;flex-direction:column;background:radial-gradient(ellipse at 83% 44%,#ffe893,#ffc628 72%)}
+.hero.art b{line-height:1.1;display:block}
+.hero.art p{font-size:15px;line-height:1.4}
+.hero.art p:first-of-type{font-weight:600;font-size:14px}
+.hero.arrived{background:radial-gradient(ellipse at 83% 44%,#e6ffc3,#9ee4be 78%);color:#143d2c}
+.scene{position:absolute;right:2%;width:40%;top:50%;transform:translateY(-50%);overflow:visible}
+.scene .grill,.scene .toss,.spin-road,.land{transform-box:fill-box;transform-origin:center}
+.steam{animation:steam 2s ease-in-out infinite}
+.steam:nth-child(2),.wind:nth-child(2){animation-delay:-.7s}
+.steam:nth-child(3){animation-delay:-1.3s}
+.grill{animation:grill 2.45s ease-in-out infinite}
+.toss{animation:toss 2.45s cubic-bezier(.43,.08,.51,.96) infinite}
+.spin-road{animation:spin-road 1.1s infinite linear}
+.road{animation:road .48s infinite linear}
+.wind{animation:wind 1.15s linear infinite}
+.ride{animation:ride .7s infinite alternate ease-in-out}
+.pin{animation:pin 1.55s infinite alternate ease-in-out}
+.land{animation:land .8s cubic-bezier(.2,.87,.4,1.35) both}
+@keyframes steam{0%{opacity:0;transform:translateY(25px)}40%{opacity:.95}100%{opacity:0;transform:translate(7px,-13px)}}
+@keyframes grill{0%,60%,100%{transform:rotate(0)}15%{transform:translateY(4px) rotate(-4deg)}28%{transform:translateY(-4px) rotate(5deg)}}
+@keyframes toss{0%,17%,54%,100%{transform:translateY(6px) rotate(16deg)}34%{transform:translateY(-19px) rotate(-13deg)}50%{transform:translateY(9px) rotate(18deg)}}
+@keyframes spin-road{to{transform:rotate(360deg)}}
+@keyframes road{to{stroke-dashoffset:38}}
+@keyframes wind{from{opacity:0;transform:translateX(21px)}48%{opacity:1}to{opacity:0;transform:translateX(-25px)}}
+@keyframes ride{to{transform:translateY(3px)}}
+@keyframes pin{to{transform:translateY(-9px)}}
+@keyframes land{from{opacity:0;transform:translateY(-38px) scale(.75)}}
+@keyframes pulse-step{to{box-shadow:0 0 0 6px #0a805919}}
+.journey li[aria-current] i{animation:pulse-step 1.2s ease-in-out infinite alternate}
+.journey li{position:relative}
+.journey li+li:before{content:'';position:absolute;left:14px;bottom:100%;width:2px;height:12px;background:#f2eee9}
+.journey li.active+li.active:before{background:#0a8059}
+.prefs{border:1px solid #eadcc9;background:#fffcf4;padding:8px;border-radius:20px;margin:0 0 16px;display:flex;gap:8px;flex-wrap:wrap}
+.prefs button{flex:1;font-size:14px;min-height:44px;line-height:1.2;gap:6px;margin:0;color:#fff;padding:8px 10px}
+.prefs svg{flex:none}
+.prefs #ring{width:auto;flex:0 0 auto;color:#472316;background:#fff0c7}
+.prefs [aria-pressed=true]#ring{background:#ffda60}
+.prefs #enable-push[aria-pressed=true],[data-op=receive]{background:#076846}
+.prefs small{width:100%;padding:2px 6px;font-size:13px}
+.prefs small:empty{display:none}
+button[data-op=receive]{margin:0 0 14px;min-height:54px;box-shadow:0 4px #024a30}
+@media(max-width:760px){
+ .journey li+li:before{height:7px}
+ .hero.art{min-height:165px;padding:18px 42% 18px 17px}
+ .hero.art p,.hero.art p:first-of-type{font-size:13px}
+ .hero.art b{font-size:23px}
+ .scene{right:1%}
+ .prefs button{font-size:13px;padding:8px 7px}
+}
+@media(prefers-reduced-motion:reduce){.scene *,.journey li[aria-current] i,#paid-pop:not([hidden]){animation:none!important}}
