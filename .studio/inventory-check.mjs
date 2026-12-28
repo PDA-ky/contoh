@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {DatabaseSync} from 'node:sqlite'
+import {onRequest} from '../functions/api/[action].js'
+import {resolveItem, stockIngredients, stockShortage} from '../menu.js'
+
+const db=new DatabaseSync(':memory:')
+db.exec(readFileSync('schema.sql','utf8'))
+db.exec("INSERT INTO users(email,name,branch,initial) VALUES('test','Local','all',0)")
+const token=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('local'))
+db.prepare("INSERT INTO sessions VALUES(?,'test',unixepoch()+600)").run(Buffer.from(token).toString('hex'))
+const DB={
+ prepare(sql){
+  const s=db.prepare(sql)
+  return {bind(...args){
+   return {first:()=>s.get(...args),all:()=>({results:s.all(...args)}),run:()=>({meta:s.run(...args)})}
+  }}
+ },
+ batch:stmts=>stmts.map(s=>s.run())
+}
+const branch='kuta-padang'
+async function request(action,body,expected=200){
+ const init=body?{method:'POST',headers:{Origin:'http://localhost','Content-Type':'application/json',Cookie:'__Host-syabab=local'},body:JSON.stringify(body)}:{}
+ const response=await onRequest({request:new Request('http://localhost/api/'+action,init),env:{DB},params:{action}})
+ const result=await response.json()
+ assert.equal(response.status,expected,action+' '+JSON.stringify(result))
+ return result
+}
+function basket(items,location=branch){
+ return {id:crypto.randomUUID(),branch:location,items,name:'Tes',phone:'081234567890',service:'pickup'}
+}
+async function current(location=branch){
+ return (await request('branches')).find(c=>c.branch===location).opening
+}
+const bun='Roti · Burger',classic='Roti · Classic',egg='Protein · Telur',patty='Protein · Daging burger'
+const initial={[bun]:2,'Roti · Bandung':10,[classic]:1,'Tortila · Mini':1,'Tortila · Sedang':2,'Tortila · Besar':3,[egg]:3,[patty]:1,'Pemeriksaan · Roti yang berjamur':'-'}
+async function open(location){
+ const {at}=await request('openCart',{branch:location})
+ assert(at)
+ const {id}=db.prepare('SELECT max(id) AS id FROM reports WHERE branch=?').get(location)
+ await request('stock',{branch:location,kind:'Buka',openingId:id,stock:initial})
+}
+const purchase=item=>db.prepare('SELECT qty,state FROM purchases WHERE branch=? AND item=?').get(branch,item)
+const ingredients=code=>stockIngredients(resolveItem(code))
+assert.deepEqual(ingredients('kebab-sedang~telur|pedas'),['Tortila · Sedang',egg])
+assert.deepEqual(ingredients('kebab-spesial-komplit'),['Tortila · Besar',egg])
+assert.deepEqual(ingredients('omelet-daging-abon'),[egg,patty])
+assert.deepEqual(ingredients('bandung-coklat.keju/pandan~putih'),['Roti · Bandung'])
+await request('pos',basket({'burger-telur-abon':1}),409)
+await open('aphen')
+await open(branch)
+assert.equal(purchase('Roti Burger'),undefined)
+const shared={'burger-telur-abon':1,'roti-bulat-coklat':2}
+assert.equal(stockShortage(shared,initial),bun)
+await request('orders',basket(shared),409)
+assert.equal((await current()).remaining[bun],2)
+const pos=basket({'burger-daging-abon':1})
+const sale=await request('pos',pos)
+assert.deepEqual(await request('pos',pos),sale)
+assert.equal((await current()).remaining[bun],1)
+assert.equal((await current()).remaining[patty],0)
+assert.equal(purchase('Daging burger').qty,'1')
+assert.equal((await current('aphen')).remaining[bun],2)
+await request('pos',basket({'burger-daging-abon':1}),409)
+assert.equal(purchase('Roti Burger'),undefined)
+const web=basket({'burger-telur-abon':1})
+const order=await request('orders',web)
+assert.deepEqual(await request('orders',web),order)
+assert.equal((await current()).products.bulat,false)
+assert.equal((await current()).remaining[egg],2)
+assert.equal(purchase('Roti Burger'),undefined)
+const id=Number(order.number.slice(3))
+await request('status',{branch,id,before:'Baru',state:'Batal'})
+assert.equal((await current()).remaining[egg],3)
+assert.equal((await current()).remaining[bun],1)
+const last=await request('orders',basket({'roti-bulat-coklat':1}))
+const number=Number(last.number.slice(3))
+const ref=crypto.randomUUID()
+db.prepare("UPDATE orders SET reported=1,state='Diterima',proof_ref=? WHERE id=?").run(ref,number)
+await request('paid',{branch,id:number,amount:last.total,ref})
+assert.equal((await current()).remaining[bun],0)
+assert.equal(purchase('Roti Burger').qty,'10')
+assert.equal((await current()).products.burger,false)
+const race=await Promise.allSettled([
+ request('orders',basket({'roti-biasa-coklat':1})),
+ request('pos',basket({'roti-biasa-keju':1}))
+])
+assert.equal(race.filter(r=>r.status==='fulfilled').length,1)
+assert.match(race.find(r=>r.status==='rejected').reason.message,/Stok Roti Classic tidak cukup/)
+assert.equal((await current()).remaining[classic],0)
+await request('targets',{branch,values:{
+ [bun]:10,'Roti · Bandung':10,[classic]:2,'Tortila · Mini':7,'Tortila · Sedang':2,'Tortila · Besar':3
+}})
+await request('pos',basket({'kebab-kecil':1}))
+assert.equal(purchase('Tortila Mini').qty,'7')
+db.prepare("UPDATE purchases SET state='Dibeli',qty='4' WHERE branch=? AND item='Tortila Mini'").run(branch)
+const delivery=db.prepare("SELECT id FROM purchases WHERE branch=? AND item='Tortila Mini'").get(branch)
+await request('operations',{branch,page:'Belanja',op:'receiveStock',id:delivery.id})
+assert.equal((await current()).remaining['Tortila · Mini'],4)
+await request('operations',{branch,page:'Belanja',op:'receiveStock',id:delivery.id},409)
+const held=await request('orders',basket({'kebab-sedang':2}))
+db.exec("UPDATE carts SET opened=0 WHERE branch='kuta-padang'")
+await request('pos',basket({'omelet-abon':1}),409)
+await open(branch)
+await request('status',{branch,id:Number(held.number.slice(3)),before:'Baru',state:'Batal'})
+assert.equal((await current()).remaining['Tortila · Sedang'],2)
+await request('pos',basket({'kebab-kecil':1}))
+assert.equal(purchase('Tortila Mini').qty,'4')
+assert.equal(purchase('Tortila Mini').state,'Diterima')
+assert.equal((await current()).remaining[bun],2)
+assert.equal((await current()).remaining[patty],1)
+assert.equal((await current()).remaining[classic],1)
+console.log('OK: recipes, branches, opening, combined stock, retry, reservation, cancellation, physical sale, purchases, oversell and reset')

@@ -107,6 +107,16 @@ function stock(showFirst=false,edit){
  if(!c.opened||kind==='Buka'&&(!c.opening||c.opening.entries.length))return
  {
   const groups=Object.entries(me.materials[kind])
+  const beginning=Object.fromEntries(c.opening?.entries||[])
+  const sales=(data.orders||[]).filter(o=>o.branch===branch&&o.opening_id===c.opening?.id&&o.paid&&o.state!=='Batal')
+  const used={}
+  for(const sale of sales){
+   for(const [key,n] of Object.entries(JSON.parse(sale.stock_use||'{}')))used[key]=(used[key]||0)+n
+  }
+  const cashSales=sales.filter(o=>o.method==='Tunai')
+  const qrSales=sales.filter(o=>o.method==='QRIS')
+  const sum=rows=>rows.reduce((n,o)=>n+o.total+(o.fee||0)+(o.pay_code||0),0)
+  const closeStats=kind==='Tutup'?'<div class="closing-stats"><div><small>Transaksi</small><strong>'+sales.length+'</strong></div><div><small>Tunai</small><strong>'+money(sum(cashSales))+'</strong></div><div><small>QRIS</small><strong>'+money(sum(qrSales))+'</strong></div></div>':''
   const field=(group,label)=>{
    const name=group+' · '+label
    const cond=['Daging','Gas'].includes(group)
@@ -116,10 +126,13 @@ function stock(showFirst=false,edit){
    const control=cond?'<select '+attrs+'><option value="">Pilih kondisi</option><option>Masih banyak</option><option>Setengah lagi</option><option>Sedikit lagi</option><option>Habis total</option></select>':
     note?'<input '+attrs+' maxlength="100" placeholder="Jumlah atau –">':
     '<div class="stock-step"><button type="button" data-delta="-1" aria-label="Kurangi '+label+'">−</button><input '+attrs+' inputmode="numeric" placeholder="–" maxlength="'+(free?100:6)+'" '+(free?'':'pattern="[0-9]{1,6}"')+'><button type="button" data-delta="1" aria-label="Tambah '+label+'">+</button></div>'
-   return '<div class="supply">'+stockImage(group,label)+'<b>'+label+'</b>'+control+(free?'<div class="marks"><button type="button">Aman</button><button type="button">Habis</button><button type="button">Beli</button></div>':'')+'</div>'
+   const expected=c.opening?.remaining?.[name]
+   const comparison=kind==='Tutup'&&Number.isFinite(expected)?'<div class="stock-compare"><small>Awal '+(beginning[name]||0)+'</small><small>Terpakai '+(used[name]||0)+'</small><small>Sistem '+expected+'</small><small class="variance">Selisih —</small></div>':''
+   return '<div class="supply">'+stockImage(group,label)+'<b>'+label+'</b>'+comparison+control+(free?'<div class="marks"><button type="button">Aman</button><button type="button">Habis</button><button type="button">Beli</button></div>':'')+'</div>'
   }
   el('sheet').innerHTML=`<form class="stock-form enter"><div class="row"><h3>Stok ${kind.toLowerCase()} · ${shortBranch(branch)}</h3><button type="button" id="discard">Batal</button></div>
    <p class="opening-stamp">${startLabel(c)}</p>
+   ${closeStats}
    <p class="muted">${kind==='Tutup'?'Hitung sisa fisik. Isi jumlah atau pilih Aman, Beli, atau Habis. Catat kondisi masing-masing tabung gas.':'Isi jumlah aktual. Gunakan 0 jika tidak tersisa.'}</p>
    ${groups.map(([g,fields])=>'<h4>'+g+'</h4><div class="supplies">'+fields.map(l=>field(g,l)).join('')+'</div>').join('')}
    <div class="stock-save"><span id="progress"></span><button class="primary">${kind==='Buka'?'Simpan stok buka':'Simpan &amp; tutup gerobak'}</button></div></form>`
@@ -130,6 +143,12 @@ function stock(showFirst=false,edit){
    const n=fields.filter(i=>i.value.trim()&&i.validity.valid).length
    el('progress').textContent=n+' / '+fields.length+' terisi'
    for(const input of fields){
+    const expected=c.opening?.remaining?.[input.name]
+    const variance=input.closest('.supply').querySelector('.variance')
+    if(variance){
+     const actual=/^\d+$/.test(input.value)?Number(input.value):null
+     variance.textContent=actual===null?'Selisih —':'Selisih '+(actual-expected>=0?'+':'')+(actual-expected)
+    }
     if(!targets[input.name])continue
     const parent=input.closest('.supply')
     let hint=parent.querySelector('.target-hint')

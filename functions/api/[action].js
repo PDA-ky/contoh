@@ -4,8 +4,8 @@ const materials={
  Buka:{Roti:['Burger','Bandung','Classic'],Tortila:['Mini','Sedang','Besar'],Protein:['Daging burger','Telur'],Pemeriksaan:['Roti yang berjamur']},
  Tutup:{'Stok sisa':['Mayones','Saus tomat','Saus cabai','Tisu','Meses','Mentega','Keju','Abon','Kotak kebab baru','Susu putih','Susu coklat','Kertas bungkus','Plastik','Sarung tangan','Clink pembersih kaca','Sabun cuci','Mata pisau'],Roti:['Burger','Bandung','Classic'],Daging:['Kondisi daging kebab'],Tortila:['Mini','Sedang','Besar'],Protein:['Daging burger','Telur'],Sayur:['Selada','Timun','Tomat'],Selai:['Nanas','Pandan','Srikaya','Strawberry','Blue Berry','Meses','Kacang','Keju'],Gas:['Kondisi gas']}
 }
-materials.Tutup.Gas=['Tabung 1','Tabung 2']
-const targetKeys=['Roti','Tortila'].flatMap(g=>materials.Buka[g].map(k=>g+' · '+k))
+materials.Tutup.Gas=['Gas Kompor','Gas Masak Daging Kebab']
+const targetKeys=Object.entries(materials.Tutup).flatMap(([g,items])=>items.map(k=>g+' · '+k))
 function stockTargets(branch,rows){
  const targets=Object.fromEntries(targetKeys.map(k=>[k,1]))
  if(branch==='kuta-padang')Object.assign(targets,{'Roti · Burger':10,'Roti · Bandung':10,'Roti · Classic':2})
@@ -263,8 +263,8 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
  if(action==='targets'){
   if(d.values){
    check(boss,'Hanya pengelola yang dapat mengatur batas aman.',403)
-   const writes=targetKeys.map(k=>{
-    const n=d.values[k]
+   const writes=Object.entries(d.values).map(([k,n])=>{
+    check(targetKeys.includes(k),'Barang tidak dikenal.')
     check(Number.isSafeInteger(n)&&n>=1&&n<=999999,'Batas aman harus berupa jumlah positif.')
     return stmt('INSERT INTO inventory_targets(branch,item,target) VALUES(?,?,?) ON CONFLICT(branch,item) DO UPDATE SET target=excluded.target',b,k,n)
    })
@@ -299,6 +299,15 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
     check(cancel?boss:!finance,'Akses tidak sesuai.',403)
     const result=await stmt('UPDATE purchases SET state=?,receiver=?,received=? WHERE id=? AND branch=? AND state=?',cancel?'Batal':'Diterima',user.name,now,d.id,b,cancel?'Diminta':'Dibeli').run()
     check(result.meta.changes,'Periksa status belanja.',409)
+    if(!cancel){
+     const purchased=await stmt('SELECT item,qty FROM purchases WHERE id=? AND branch=?',d.id,b).first()
+     const translated=Object.entries(materials.Buka).flatMap(([group,items])=>items.map(item=>[group+' '+item,group+' · '+item]))
+     const key=translated.find(([label])=>label.toLowerCase()===purchased.item.toLowerCase())?.[1]
+     const quantity=Number(purchased.qty)
+     if(key&&Number.isSafeInteger(quantity)&&quantity>0){
+      await stmt("INSERT OR IGNORE INTO stock_receipts(purchase_id,opening_id,item,quantity) SELECT ?,r.id,?,? FROM reports r JOIN carts c ON c.branch=r.branch WHERE r.branch=? AND r.kind='Buka' AND c.opened=1 ORDER BY r.id DESC LIMIT 1",d.id,key,quantity,b).run()
+     }
+    }
    }else check(false)
    return reply({ok:true})
   }
@@ -404,7 +413,7 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   }
   const [carts,orders,reports,shifts]=await Promise.all([
    cartStatus(list,b,now),
-   list('SELECT id,branch,source,'+(finance?"'' AS customer,'' AS phone,'' AS address":"customer,phone,address")+',service,items,total,state,created,tracking IS NOT NULL AS tracked,fee,pay_code,method,reported,paid,received,note,proof_ref FROM orders'+where+" ORDER BY (state IN ('Baru','Diterima','Diproses','Dibuat','Diantar','Sampai','Siap diambil')) DESC,id DESC LIMIT 150",b,b),
+   list('SELECT id,branch,source,'+(finance?"'' AS customer,'' AS phone,'' AS address":"customer,phone,address")+',service,items,total,state,created,opening_id,stock_use,tracking IS NOT NULL AS tracked,fee,pay_code,method,reported,paid,received,note,proof_ref FROM orders'+where+" ORDER BY (state IN ('Baru','Diterima','Diproses','Dibuat','Diantar','Sampai','Siap diambil')) DESC,id DESC LIMIT 150",b,b),
    list('SELECT * FROM reports'+where+' ORDER BY id DESC LIMIT 40',b,b),
    list("SELECT a.*,u.name FROM attendance a JOIN users u ON u.email=a.email WHERE (a.branch=? OR ?='all') AND (?=1 OR a.email=?) ORDER BY departed IS NULL DESC,a.id DESC LIMIT 100",b,b,+boss,user.email)
   ])
@@ -473,8 +482,8 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   for(const [k,v] of values){
    if(k.startsWith('Pemeriksaan'))continue
    const count=/^\d+$/.test(v)?Number(v):/^(?:habis(?: total)?|beli)$/i.test(v)?0:null
-   const gap=(targets[k]||1)-count
-   if(count===null||gap<=0)continue
+   if(count===null||count>0)continue
+   const gap=targets[k]||1
    const [group,label]=k.split(' · ')
    const item=['Tortila','Roti','Gas'].includes(group)?group+' '+label:label.replace(/^Kondisi /,'')
    shortages.set(item,Math.max(gap,shortages.get(item)||0))

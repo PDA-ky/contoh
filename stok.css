@@ -83,3 +83,11 @@
 #check-qr .primary{flex:1}
 #team #check-qr button{font-size:14px}
 #team .ticket [data-proof]{background:#126445;color:white}
+.closing-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.closing-stats>div{background:#f4f8f5;border:1px solid #dce9e1;border-radius:18px;padding:13px}
+.closing-stats small,.closing-stats strong{display:block}
+.closing-stats small{color:#62776b}.closing-stats strong{font-size:1.1rem;color:#087e55}
+.stock-compare{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:8px 0}
+.stock-compare small{font-size:.72rem;background:#f4f8f5;border-radius:8px;padding:5px;color:#36594b}
+.stock-compare .variance{font-weight:700}
+@media(max-width:600px){.closing-stats{grid-template-columns:1fr 1fr}.closing-stats>div:first-child{grid-column:1/-1}.stock-compare{grid-template-columns:1fr 1fr}}
