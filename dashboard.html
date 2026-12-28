@@ -80,7 +80,8 @@ button:focus-visible{outline:3px solid #004998;outline-offset:3px}
 <style>
 .state.Sampai{background:#dff7ee;color:#056444}#check-qr .proof-file{display:block;background:#edf8f3;border:1px dashed #099161;color:#07573a;padding:22px 12px;text-align:center;font-weight:650;border-radius:18px;margin:12px auto}
 @media(prefers-reduced-motion:no-preference){.ticket.Dibuat .state{animation:ready-pop .5s ease-out}@keyframes ready-pop{0%{opacity:0;transform:scale(.7)}65%{transform:scale(1.12)}}}
-</style></head>
+</style><link rel="stylesheet" href="/operasi.css?v=1">
+</head>
 <body>
 <main>
 <aside class="sun">
@@ -138,7 +139,7 @@ eye.onclick=()=>{
  </header>
  <div class="shell">
   <div class="bar">
-   <h2 id="heading"></h2>
+   <div><div class="wib"><span class="live-dot"></span><time id="clock-wib"></time></div><h2 id="heading"></h2></div>
    <div class="tools">
     <div class="choose"><select aria-label="Filter gerobak" id="filter"></select></div>
     <button id="install" hidden>Instal aplikasi</button>
@@ -149,11 +150,13 @@ eye.onclick=()=>{
   <div id="view"></div>
   <button id="incoming" hidden data-page="Pesanan" aria-live="polite"></button>
  </div>
-</div></div>
+</div>
+<dialog id="menu-team"><div class="row"><h3>Menu tim</h3><button class="circle" aria-label="Tutup menu">×</button></div><div id="menu-items"></div></dialog></div>
 <div role="status" id="notice" hidden></div>
 <script src="/menu.js"></script>
 <script src="/kasir.js?v=1"></script>
 <script src="/pesanan.js?v=4"></script>
-<script src="/stok.js?v=2"></script>
-<script src="/team.js?v=6"></script>
+<script src="/stok.js?v=3"></script>
+<script src="/operasi.js?v=1"></script>
+<script src="/team.js?v=7"></script>
 </body></html>

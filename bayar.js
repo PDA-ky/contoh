@@ -117,6 +117,43 @@ function announce(o){
 const bill=o=>o.total+o.fee+(o.pay_code||0)
 let upload=''
 
+function thankYou(o,branch){
+ const stars=[1,2,3,4,5].map(n=>'<label><input type="radio" name="rating" value="'+n+'" aria-label="'+n+' bintang" required><span aria-hidden="true">★</span></label>').join('')
+ const body=o.rating?'<div class="my-stars" aria-label="'+o.rating+' bintang">'+'★'.repeat(o.rating)+'☆'.repeat(5-o.rating)+'</div><p>Ulasan sudah diterima tim '+branch+'.</p>'+(o.comment?'<blockquote>'+esc(o.comment)+'</blockquote>':''):
+  '<form id="review"><fieldset><legend>Bagaimana pesananmu dari '+branch+'?</legend><div class="stars">'+stars+'</div></fieldset><p id="feeling" aria-live="polite">Pilih 1–5 bintang</p><label for="comment">Ceritakan pengalamanmu <small>(opsional)</small></label><textarea id="comment" maxlength="600" rows="3" placeholder="Misalnya, rasa makanan atau pelayanan…"></textarea><button type="submit" disabled>Kirim ulasan</button><p role="alert" id="review-error"></p></form>'
+ return '<div class="box gratitude"><div class="medal" aria-hidden="true">♥</div><h2>Terima kasih!</h2>'+body+'</div>'
+}
+function rateOrder(){
+ const form=$('review')
+ if(!form)return
+ const stars=form.querySelector('.stars')
+ const paint=n=>stars.querySelectorAll('label').forEach((l,i)=>l.classList.toggle('gold',i<n))
+ form.onchange=()=>{
+  const n=Number(form.elements.rating.value)
+  paint(n)
+  $('feeling').textContent=['Pilih 1–5 bintang','Sangat kurang','Kurang','Cukup','Puas','Sangat puas'][n]
+  form.querySelector('button').disabled=!n
+ }
+ stars.onpointerover=e=>{const l=e.target.closest('label');if(l&&e.pointerType==='mouse')paint(+l.firstChild.value)}
+ stars.onpointerleave=()=>paint(+form.elements.rating.value)
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  const btn=form.querySelector('button')
+  btn.disabled=true
+  btn.textContent='Mengirim…'
+  try{
+   const r=await fetch('/api/track',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,op:'review',rating:Number(form.elements.rating.value),comment:$('comment').value.trim()}),signal:AbortSignal.timeout(12000)})
+   const next=await r.json()
+   if(!r.ok)throw Error(next.error)
+   order=next
+   render(order)
+   document.querySelector('.gratitude').scrollIntoView({block:'nearest'})
+  }catch(err){
+   $('review-error').textContent=err.message||'Ulasan gagal dikirim. Coba lagi.'
+   btn.disabled=false;btn.textContent='Kirim ulasan'
+  }
+ }
+}
 function render(o){
  upload=""
  const delivery=o.service==='delivery',done=o.state==='Selesai',cancel=o.state==='Batal'
@@ -167,6 +204,7 @@ function render(o){
  document.title=title+' · KS-'+o.id
  $('number').textContent='KS-'+o.id
  $('order-view').innerHTML=`<div class="grid"><div>
+  ${done&&o.received?thankYou(o,branch):''}
   <div class="box hero ${art.startsWith('<svg')?'art':''} ${canReceive||done?'arrived':''}" data-stage="${stage}">${art}<p>Gerobak ${branch} · ${delivery?'Antar':'Ambil sendiri'}</p><b>${title}</b><p>${description}</p></div>
   ${canReceive?'<button data-op="receive">Konfirmasi pesanan diterima</button>':''}
   ${cancel||done?'':`<div class="prefs"><button id="enable-push"><svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 17h18l-2-4V9a7 7 0 0 0-14 0v4zM10 20q2 3 4 0"/></svg><span>Aktifkan notifikasi</span></button><button id="ring"></button><small id="push-message" role="status"></small></div>`}
@@ -181,6 +219,7 @@ function render(o){
   ${wa('Saya ingin menanyakan pesanan saya.','Hubungi gerobak')}
  </div></div></div>`
  controls()
+ rateOrder()
  if($('proof')){
   const grid=$('order-view').firstElementChild
   grid.classList.add('checkout')
@@ -291,6 +330,6 @@ $('order-view').onclick=e=>{
   sync(op,upload).finally(()=>{btn.disabled=false;btn.textContent='Kirim bukti'})
  }
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!order?.received)sync()})
 setInterval(()=>{if(!document.hidden&&!['Selesai','Batal'].includes(order?.state))sync()},3000)
 sync()

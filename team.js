@@ -37,6 +37,11 @@ login.onsubmit=e=>{
 }
 el('out').onclick=()=>leave()&&run(async()=>{await api('logout');location.reload()})
 const shapes={
+ Penjualan:'M3 3v18h18 M7 15l5-6 4 3 5-8 M16 4h5v5',
+ Gerobak:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20 M12 6v6l4 3',
+ Ulasan:'M12 2l3 6.4 7 .9-5 5 1 7-6-3.4-6 3.4 1-7-5-5 7-.9z',
+ Belanja:'M3 8h18l-2 12H5L3 8z M7 8a5 5 0 0 1 10 0 M9 13h6',
+ Lainnya:'M3 11h2v2H3z M11 11h2v2h-2z M19 11h2v2h-2z',
  Ringkasan:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
  Pesanan:'M5 3h14v18l-3-2-4 2-4-2-3 2z M9 8h6 M9 12h4',
  Kasir:'M3 6h18v13H3z M3 10h18 M7 15h3',
@@ -53,7 +58,7 @@ const shapes={
 }
 const icon=key=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+shapes[key]+'"/></svg>'
 const initials=name=>safe(name.split(' ').map(s=>s[0]).join('').slice(0,2).toUpperCase())
-const pages=['Ringkasan','Pesanan','Kasir','Stok','Absensi']
+const pages=['Ringkasan','Pesanan','Kasir','Stok','Absensi','Gerobak','Penjualan','Belanja','Ulasan']
 let period=7
 async function boot(){
  me=await api('me')
@@ -73,7 +78,12 @@ async function boot(){
  filter.innerHTML=Object.entries({all:'Semua gerobak',...branches}).filter(([id])=>admin||id===branch).map(([id,name])=>'<option value="'+id+'">'+name.replace('Gerobak ','')+'</option>').join('')
  filter.disabled=!admin
  const visible=pages.filter(p=>me.branch!=='finance'||p!=='Kasir')
- nav.innerHTML=visible.map(p=>'<button data-page="'+p+'">'+icon(p)+p+'</button>').join('')
+ const primary=me.branch==='finance'?['Ringkasan','Belanja','Penjualan','Stok']:visible.slice(0,4)
+ nav.innerHTML=primary.map(p=>'<button data-page="'+p+'">'+icon(p)+p+'</button>').join('')+'<button id="more" aria-haspopup="dialog">'+icon('Lainnya')+'Lainnya</button>'
+ el('more').onclick=()=>el('menu-team').showModal()
+ el('menu-items').innerHTML=[...visible,'Akun'].map(p=>'<button data-page="'+p+'">'+icon(p)+p+'</button>').join('')
+ el('menu-team').onclick=e=>{if(e.target.closest('button')||e.target===el('menu-team'))el('menu-team').close()}
+ tickWib()
  el('rail').innerHTML=[...visible,'Akun'].map(p=>'<button title="'+p+'" aria-label="'+p+'" data-page="'+p+'">'+icon(p)+'</button>').join('')
  const tab=new URLSearchParams(location.search).get('tab')
  await go(me.initial?'Akun':visible.includes(tab)?tab:'Ringkasan')
@@ -126,10 +136,14 @@ async function go(next){
  filter.parentNode.hidden=page==='Akun'||(page==='Kasir'&&branch==='all')
  el('quick').hidden=page!=='Ringkasan'||me.branch==='finance'
  el('heading').innerHTML=me.initial?'Buat kata sandi baru':page==='Ringkasan'?'Selamat datang, <span>'+safe(me.name.split(' ')[0])+'</span>':page
- for(const btn of document.querySelectorAll('header [data-page],#rail button')){
+ for(const btn of document.querySelectorAll('header [data-page],#rail button,#menu-items button')){
   if(btn.dataset.page===page)btn.setAttribute('aria-current','page')
   else btn.removeAttribute('aria-current')
  }
+ el('more').removeAttribute('aria-current')
+ if(!nav.querySelector('[data-page][aria-current=page]'))el('more').setAttribute('aria-current','page')
+ opOffset=0
+ reviewStars=0
  moveMarker()
  window.scrollTo(0,0)
  view.classList.remove('enter')
@@ -142,6 +156,7 @@ async function go(next){
 }
 async function refresh(auto=false){
  const id=++serial
+ if(opPages.includes(page))return loadOps(id,auto)
  const next=await api('data',{branch,summary:['Ringkasan','Kasir'].includes(page)})
  if(id!==serial)return
  if(auto&&JSON.stringify(data)===JSON.stringify(next))return
@@ -153,7 +168,6 @@ async function refresh(auto=false){
  view.classList.toggle('enter',!auto)
  if(page==='Ringkasan')overview()
  if(page==='Pesanan')orders(auto)
- if(page==='Absensi')attendance()
  if(page==='Stok')stock()
  if(page==='Kasir'){
   if(auto&&el('register'))updateRegisterStatus()
@@ -202,7 +216,7 @@ function overview(){
  const rows=data.recent.map(o=>'<tr><td><b>KS-'+o.id+'</b><small>'+safe(o.source)+'</small></td><td>'+shortBranch(o.branch)+'</td><td>'+date(o.created).replace(' WIB','')+'</td><td><span class="state '+o.state+'">'+o.state+'</span></td><td>'+money(o.total)+'</td></tr>').join('')
  view.innerHTML=`<div class="overview">
   <div class="revenue tile">
-   <div class="row"><h3>Omzet hari ini</h3>${jump('Pesanan')}</div>
+   <div class="row"><h3>Omzet hari ini</h3>${jump('Penjualan')}</div>
    <div class="wallet">
     <img src="/assets/kebab-syabab.webp" alt="">
     <span>${dayName(data.today,{weekday:'long',day:'numeric',month:'short'})}</span>
@@ -224,7 +238,7 @@ function overview(){
    ${rows?'<table><thead><tr><th>Pesanan</th><th>Gerobak</th><th>Waktu (WIB)</th><th>Status</th><th>Total</th></tr></thead><tbody>'+rows+'</tbody></table>':'<div class="empty">'+icon('Pesanan')+'<b>Belum ada pesanan</b><p>Pesanan web dan kasir akan muncul di sini.</p></div>'}
   </div>
   <div class="ops tile">
-   <div class="row"><h3>${icon('store')}Gerobak</h3>${jump('Stok')}</div>
+   <div class="row"><h3>${icon('store')}Gerobak</h3>${jump('Gerobak')}</div>
    ${data.carts.map(c=>`<div class="outlet-row">
      <span><b>${shortBranch(c.branch)}</b><span class="state ${c.opened?'Selesai':'Batal'}">${c.opened?'Buka':'Tutup'}</span></span>
      ${me.branch==='finance'?'':`<button class="${c.opened?'stop-shift':'primary'}" data-page="Stok" data-branch="${c.branch}" data-sheet="${c.opened?'Tutup':'Buka'}" aria-label="${c.opened?'Tutup':'Buka'} gerobak ${shortBranch(c.branch)}">${c.opened?'Tutup':'Buka'}</button>`}
@@ -235,6 +249,7 @@ function overview(){
    </div>
   </div>
  </div>`
+ view.insertAdjacentHTML('beforeend',opShortcuts())
  function selectDay(btn){
   for(const column of view.querySelectorAll('.column'))column.setAttribute('aria-pressed',column===btn)
   el('reading').textContent=btn.getAttribute('aria-label')
@@ -263,15 +278,6 @@ function account(){
  }
 }
 const badge=c=>'<span class="tag '+(c.opened?'open':'')+'">'+branches[c.branch]+' · '+(c.opened?'Buka':'Tutup')+'</span>'
-function attendance(){
- const current=data.shifts.find(s=>s.email===data.email&&!s.departed)
- view.innerHTML=(me.branch==='finance'?'':current||branch!=='all'?'<button class="primary" id="shift">'+(current?'Absen pulang':'Absen masuk')+'</button>':'Pilih gerobak untuk absen.')+
- '<div class="panel" style="margin-top:18px"><h3>Riwayat absensi</h3>'+ (data.shifts.map(s=>'<div class="line"><span>'+safe(s.name)+' · '+branches[s.branch]+'</span><small>Masuk '+date(s.arrived)+'<br>'+(s.departed?'Pulang '+date(s.departed):'Sedang bertugas')+'</small></div>').join('')||'Belum ada absensi.')+'</div>'
- if(el('shift'))el('shift').onclick=()=>run(async()=>{
-  await api('shift',{branch:current?.branch||branch,start:!current})
-  await refresh()
- })
-}
 function report(r){
  let text='*Stok '+r.kind+' · '+branches[r.branch]+'*\n'+date(r.created)+' · '+r.author+'\n',last=''
  for(const [key,v] of JSON.parse(r.stock)){

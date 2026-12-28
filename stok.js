@@ -31,7 +31,7 @@ function stockImage(group,label){
 }
 function stock(showFirst=false){
  const admin=me.branch!=='finance',one=branch!=='all'
- view.innerHTML=`<div id="inventory"><div class="sites">${data.carts.map(c=>{
+ view.innerHTML=`<div id="inventory"><div class="supply-link"><div><b>Perlu isi ulang?</b><small>Stok nol, habis, atau bertanda Beli masuk ke daftar belanja saat laporan disimpan.</small></div><button data-page="Belanja">${icon('Belanja')} Belanja</button></div><div class="sites">${data.carts.map(c=>{
   const kind=c.opened?'Tutup':'Buka'
   const recent=data.reports.find(r=>r.branch===c.branch)
   return `<div class="site-card"><div class="row"><h3>${icon('store')}${shortBranch(c.branch)}</h3><span class="state ${c.opened?'Selesai':'Batal'}">${c.opened?'Buka':'Tutup'}</span></div>
@@ -107,14 +107,13 @@ function stock(showFirst=false){
    e.preventDefault()
    if(!confirm(kind+' '+branches[branch]+' dan simpan laporan?'))return
    run(async()=>{
-    await api('stock',{branch,kind,stock:Object.fromEntries(new FormData(f))})
+    const result=await api('stock',{branch,kind,stock:Object.fromEntries(new FormData(f))})
     delete f.dataset.dirty
     await refresh()
     stock(true)
     el('stock-history').scrollIntoView({block:'start'})
-    notify('Laporan tersimpan.')
+    notify('Laporan tersimpan.'+(result.requested?' '+result.requested+' bahan ditambahkan ke Belanja.':''))
    })
   }
  }
 }
-

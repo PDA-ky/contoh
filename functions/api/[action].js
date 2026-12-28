@@ -130,9 +130,16 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
  }
  if(action==='track'){
   check(typeof d.key==='string'&&/^[0-9a-f]{64}$/.test(d.key),'Tautan tidak valid.',404)
-  const get=()=>stmt("SELECT id,branch,service,items,total,state,created,fee,pay_code,method,reported,paid,received FROM orders WHERE tracking=? AND source='Web'",d.key).first()
+  const get=()=>stmt("SELECT id,branch,service,items,total,state,created,fee,pay_code,method,reported,paid,received,(SELECT rating FROM reviews WHERE ticket=orders.id) AS rating,(SELECT comment FROM reviews WHERE ticket=orders.id) AS comment FROM orders WHERE tracking=? AND source='Web'",d.key).first()
   const o=await get()
   check(o,'Pesanan tidak ditemukan.',404)
+  if(d.op==='review'){
+   check(o.state==='Selesai'&&o.paid&&o.received,'Konfirmasi penerimaan terlebih dahulu.',409)
+   check(Number.isInteger(d.rating)&&d.rating>=1&&d.rating<=5&&typeof d.comment==='string'&&d.comment.length<=600,'Beri 1 sampai 5 bintang dan ulasan hingga 600 karakter.')
+   const saved=await stmt('INSERT OR IGNORE INTO reviews(ticket,branch,rating,comment) VALUES (?,?,?,?)',o.id,o.branch,d.rating,d.comment.trim()).run()
+   check(saved.meta.changes,'Ulasan sudah dikirim.',409)
+   return reply(await get())
+  }
   if(d.op==='notify'){
    check(!['Batal','Selesai'].includes(o.state),'Pesanan sudah ditutup.',409)
    if(!d.endpoint)return reply({key:(await getPushKey(stmt)).public_key})
@@ -213,9 +220,69 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
  const b=d.branch
  const finance=user?.branch==='finance'
  const boss=user?.branch==='all'||finance
- check(!finance||action==='data','Akses baca saja.',403)
- check(branches.includes(b)||(boss&&b==='all'&&action==='data'))
+ check(!finance||['data','operations','shift'].includes(action),'Akses baca saja.',403)
+ check(branches.includes(b)||(boss&&b==='all'&&['data','operations'].includes(action)))
  check(!user||boss||user.branch===b,'Gerobak tidak sesuai.',403)
+ if(action==='operations'){
+  const where=" WHERE (branch=? OR ?='all')"
+  const base=[b,b]
+  const today=Math.floor((now+25200)/86400)
+  const offset=Number.isSafeInteger(d.offset)&&d.offset>=0?d.offset:0
+  const txt=(v,n)=>typeof v==='string'?v.trim().slice(0,n):''
+  if(d.op){
+   check(branches.includes(b))
+   if(d.op==='hours'){
+    check(user.branch==='all','Jadwal hanya bisa diubah pemilik.',403)
+    check([d.opens,d.closes].every(v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v))&&d.opens!==d.closes,'Periksa jam buka dan tutup.')
+    await stmt('INSERT OR REPLACE INTO schedules(branch,opens,closes,author,updated) VALUES(?,?,?,?,?)',b,d.opens,d.closes,user.name,now).run()
+   }else if(d.op==='request'){
+    const item=txt(d.item,80),qty=txt(d.qty,40)
+    check(item&&qty,'Isi bahan dan jumlah kebutuhan.')
+    const result=await stmt('INSERT OR IGNORE INTO purchases(branch,item,qty,note,author) VALUES(?,?,?,?,?)',b,item,qty,txt(d.note,180),user.name).run()
+    check(result.meta.changes,'Bahan ini masih ada dalam daftar belanja.',409)
+   }else if(d.op==='buy'){
+    check(boss,'Hanya bagian keuangan atau pemilik yang dapat mencatat biaya.',403)
+    check(Number.isSafeInteger(d.cost)&&d.cost>0&&d.cost<=999999999&&txt(d.qty,40),'Isi jumlah dan total belanja yang benar.')
+    const result=await stmt("UPDATE purchases SET state='Dibeli',qty=?,cost=?,buyer=?,purchased=? WHERE id=? AND branch=? AND state='Diminta'",txt(d.qty,40),d.cost,user.name,now,d.id,b).run()
+    check(result.meta.changes,'Permintaan sudah berubah.',409)
+   }else if(d.op==='receiveStock'||d.op==='cancelRequest'){
+    const cancel=d.op==='cancelRequest'
+    check(cancel?boss:!finance,'Akses tidak sesuai.',403)
+    const result=await stmt('UPDATE purchases SET state=?,receiver=?,received=? WHERE id=? AND branch=? AND state=?',cancel?'Batal':'Diterima',user.name,now,d.id,b,cancel?'Diminta':'Dibeli').run()
+    check(result.meta.changes,'Periksa status belanja.',409)
+   }else check(false)
+   return reply({ok:true})
+  }
+  let panel={}
+  if(d.page==='Ulasan'){
+   const stars=Number.isInteger(d.rating)&&d.rating>=1&&d.rating<=5?d.rating:0
+   panel.scores=await list('SELECT branch,rating,count(*) AS n FROM reviews'+where+' GROUP BY branch,rating',...base)
+   panel.feedback=await list('SELECT * FROM reviews'+where+' AND (?=0 OR rating=?) ORDER BY created DESC,ticket DESC LIMIT 21 OFFSET ?',...base,stars,stars,offset)
+  }else if(d.page==='Penjualan'){
+   const start=d.start??today-6,end=d.end??today
+   check(Number.isInteger(start)&&Number.isInteger(end)&&start>=0&&start<=end&&end-start<=92&&end<=today,'Pilih rentang hingga 93 hari sampai hari ini.')
+   const sales=where+" AND state='Selesai' AND created>=? AND created<?"
+   const args=[...base,start*86400-25200,(end+1)*86400-25200]
+   const daily=await list('SELECT branch,CAST((created+25200)/86400 AS INTEGER) AS day,method,count(*) AS n,sum(total) AS amount,sum(coalesce(fee,0)) AS shipping,sum(pay_code) AS codes FROM orders'+sales+' GROUP BY branch,day,method ORDER BY day DESC',...args)
+   const best=await list("SELECT json_extract(j.value,'$.name') AS name,sum(json_extract(j.value,'$.n')) AS qty FROM orders,json_each(orders.items) j"+sales+" GROUP BY name ORDER BY qty DESC LIMIT 10",...args)
+   const receipts=await list('SELECT id,branch,total,fee,pay_code,method,created FROM orders'+sales+' ORDER BY id DESC LIMIT 21 OFFSET ?',...args,offset)
+   panel={start,end,daily,best,receipts}
+  }else if(d.page==='Belanja'){
+   panel.requests=await list("SELECT * FROM purchases"+where+" AND state IN ('Diminta','Dibeli') ORDER BY id DESC",...base)
+   panel.archive=await list("SELECT * FROM purchases"+where+" AND state IN ('Diterima','Batal') ORDER BY received DESC,id DESC LIMIT 21 OFFSET ?",...base,offset)
+   panel.spend=await stmt('SELECT coalesce(sum(cost),0) AS total FROM purchases'+where+' AND purchased>=?',...base,today*86400-25200).first()
+  }else if(d.page==='Gerobak'){
+   panel.carts=await list("SELECT c.*,s.opens,s.closes,s.author,s.updated,(SELECT max(created) FROM reports WHERE branch=c.branch) AS changed FROM carts c LEFT JOIN schedules s ON c.branch=s.branch WHERE c.branch=? OR ?='all'",...base)
+   panel.events=await list('SELECT id,branch,author,kind,created FROM reports'+where+' ORDER BY id DESC LIMIT 21 OFFSET ?',...base,offset)
+  }else if(d.page==='Absensi'){
+   const shifts=" FROM attendance a JOIN users u ON a.email=u.email WHERE (a.branch=? OR ?='all') AND (?=1 OR a.email=?)"
+   const args=[...base,+boss,user.email]
+   panel.mine=await stmt('SELECT branch,arrived FROM attendance WHERE email=? AND departed IS NULL',user.email).first()
+   panel.present=await list('SELECT u.name,a.branch,a.arrived'+shifts+' AND departed IS NULL ORDER BY arrived',...args)
+   panel.logs=await list('SELECT u.name,a.branch,a.arrived,a.departed'+shifts+' ORDER BY a.id DESC LIMIT 21 OFFSET ?',...args,offset)
+  }else check(false)
+  return reply({...panel,today,now})
+ }
  if(action==='proof'){
   const order=await stmt('SELECT proof,proof_ref FROM orders WHERE id=? AND branch=? AND reported=1',d.id,b).first()
   check(order?.proof,'Bukti tidak tersedia.',404)
@@ -262,7 +329,9 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
     list(`SELECT u.name,a.branch FROM attendance a JOIN users u ON u.email=a.email
       WHERE (a.branch=? OR ?='all') AND (?=1 OR a.email=?) AND departed IS NULL ORDER BY a.arrived`,b,b,+boss,user.email)
    ])
-   return reply({today,carts,daily,recent,active:active.n,shifts})
+   const queue=await stmt("SELECT count(*) AS n FROM purchases"+where+" AND state='Diminta'",b,b).first()
+   const stars=await stmt('SELECT count(*) AS n,avg(rating) AS score FROM reviews'+where,b,b).first()
+   return reply({today,carts,daily,recent,active:active.n,shifts,queue:queue.n,stars})
   }
   const [carts,orders,reports,shifts]=await Promise.all([
    list('SELECT * FROM carts'+where,b,b),
@@ -305,8 +374,10 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   check(result,'Periksa status, ongkir, dan metode pembayaran.',409)
   if(o.tracked)await announce(d.id,d.state,result.notify_endpoint)
  }else if(action==='shift'){
-  if(d.start)await stmt('INSERT OR IGNORE INTO attendance(email,branch) VALUES(?,?)',user.email,b).run()
-  else await stmt('UPDATE attendance SET departed=? WHERE email=? AND branch=? AND departed IS NULL',now,user.email,b).run()
+  check(typeof d.start==='boolean')
+  const changed=d.start?await stmt('INSERT OR IGNORE INTO attendance(email,branch) VALUES(?,?)',user.email,b).run():
+   await stmt('UPDATE attendance SET departed=? WHERE email=? AND branch=? AND departed IS NULL',now,user.email,b).run()
+  check(changed.meta.changes,'Absensi sudah berubah. Periksa giliran aktif.',409)
  }else if(action==='stock'){
   check(['Buka','Tutup'].includes(d.kind))
   const values=Object.entries(materials[d.kind]).flatMap(([group,fields])=>fields.map(field=>{
@@ -318,11 +389,17 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
    return [key,v]
   }))
   const open=+(d.kind==='Buka')
-  const [report]=await DB.batch([
+  const missing=[...new Set(values.filter(([k,v])=>!k.startsWith('Pemeriksaan')&&/^(?:0+|habis(?: total)?|beli)$/i.test(v)).map(([k])=>{
+   const [group,name]=k.split(' · ')
+   return group==='Tortila'||group==='Roti'?group+' '+name:name.replace(/^Kondisi /,'')
+  }))]
+  const [report,...results]=await DB.batch([
    stmt('INSERT INTO reports(branch,author,kind,stock) SELECT branch,?,?,? FROM carts WHERE branch=? AND opened<>?',user.name,d.kind,JSON.stringify(values),b,open),
+   ...missing.map(item=>stmt("INSERT OR IGNORE INTO purchases(branch,item,qty,note,author) SELECT branch,?,'',?,? FROM carts WHERE branch=? AND opened<>?",item,'Laporan stok '+d.kind.toLowerCase(),user.name,b,open)),
    stmt('UPDATE carts SET opened=? WHERE branch=? AND opened<>?',open,b,open)
   ])
   check(report.meta.changes,'Status gerobak sudah berubah. Periksa Ringkasan.',409)
+  return reply({ok:true,requested:results.slice(0,-1).filter(r=>r.meta.changes).length})
  }else check(false,'Tidak ditemukan.',404)
  return reply({ok:true})
  }catch(e){return reply({error:e.status?e.message:'Permintaan gagal. Silakan coba lagi.'},e.status||500)}
