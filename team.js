@@ -96,7 +96,7 @@ function leave(){
  return !view.querySelector('[data-dirty]')||confirm('Tinggalkan isian yang belum disimpan?')
 }
 filter.onchange=()=>{
- if(busy||!leave()){filter.value=branch;return}
+ if(busy||!leave()){filter.value=branch;window.syncDashboardDropdowns?.();return}
  branch=filter.value
  cart={}
  receipt=''
