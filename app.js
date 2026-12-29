@@ -101,7 +101,7 @@ function registerBranch(id,name){
     selected=id
     save()
     if(Object.keys(basket).length)openBag()
-    else{toast(name+' dipilih');location.assign('/menu')}
+    else{toast(name+' dipilih');location.assign('/menu?v=20261229')}
   }
   $('#branches').append(button)
 }
@@ -215,7 +215,7 @@ if($('.grid'))for(const d of dishes){
  $('.grid').append(article)
 }
 const more=document.createElement('a')
-more.href='/menu'
+more.href='/menu?v=20261229'
 more.textContent='+ Tambah menu'
 $('#summary').after(more)
 function drawBag(){
