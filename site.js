@@ -1,6 +1,6 @@
 'use strict'
 // Shared navigation, cart and icons for the three pages.
-document.body.insertAdjacentHTML('afterbegin',String.raw`<a class="skip" href="#menu">Langsung ke menu</a>
+document.body.insertAdjacentHTML('afterbegin',String.raw`<a class="skip" href="/menu#menu">Langsung ke menu</a>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <symbol id="i-bag" viewBox="0 0 24 24"><path d="M4 7h16l1 14H3L4 7Z"/><path d="M8 10V6a4 4 0 0 1 8 0v4"/></symbol>
 <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
@@ -30,7 +30,7 @@ document.body.insertAdjacentHTML('afterbegin',String.raw`<a class="skip" href="#
 <button class="toggle" aria-label="Buka navigasi" aria-expanded="false" aria-controls="links"><svg class="i" aria-hidden="true"><use href="#i-menu"/></svg></button>
 <nav id="links" aria-label="Utama">
 <a href="#beranda" aria-current="page">Beranda</a>
-<a href="#menu">Menu</a>
+<a href="/menu">Menu</a>
 <a href="tentang.html">Tentang Kami</a>
 <a href="kontak.html">Kontak Kami</a>
 <div class="nav-art" aria-hidden="true">
@@ -63,14 +63,14 @@ document.body.insertAdjacentHTML('beforeend',String.raw`<footer>
     <div class="footer-links">
       <h2>Navigasi</h2>
       <a href="#beranda">Beranda</a>
-      <a href="#menu">Menu</a>
+      <a href="/menu">Menu</a>
       <a href="#lokasi">Pilih Gerobak</a>
       <a href="tentang.html">Tentang Kami</a>
       <a href="kontak.html">Kontak Kami</a>
     </div>
     <div class="footer-links">
       <h2>Menu Kami</h2>
-      ${dishes.map(d=>'<a href="#menu-'+d.id+'">'+d.name+'</a>').join('')}
+      ${dishes.map(d=>'<a href="/menu#menu-'+d.id+'">'+d.name+'</a>').join('')}
     </div>
   </div>
   <div class="footer-bottom">
@@ -121,7 +121,7 @@ document.body.insertAdjacentHTML('beforeend',String.raw`<footer>
 <button class="close" type="button" aria-label="Tutup"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button><h2 id="bagTitle">Keranjang</h2>
 </div>
 <div class="bag-body">
-<div id="empty"><p>Keranjangmu masih kosong.</p><a href="#menu" class="btn red">Pilih Menu <svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></a></div>
+<div id="empty"><p>Keranjangmu masih kosong.</p><a href="/menu" class="btn red">Pilih Menu <svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></a></div>
 <form id="order">
 <div id="items"></div>
 <p id="summary"></p>
@@ -142,7 +142,7 @@ document.body.insertAdjacentHTML('beforeend',String.raw`<footer>
 `)
 
 if(!document.querySelector('.journey')){
-  for(const a of document.querySelectorAll('a[href="#beranda"],a[href^="#menu"],a[href="#lokasi"]')){
+  for(const a of document.querySelectorAll('a[href="#beranda"],a[href="#lokasi"]')){
     a.href='index.html'+a.hash
   }
 }
