@@ -5,14 +5,14 @@ const apple=/iPad|iPhone|iPod/.test(navigator.userAgent)
 if('serviceWorker' in navigator){
  navigator.serviceWorker.register('/team-sw.js',{scope:'/dashboard',updateViaCache:'none'})
   .then(()=>navigator.serviceWorker.ready).then(reg=>{registration=reg}).catch(()=>{})
- navigator.serviceWorker.addEventListener('message',e=>{
+ navigator.serviceWorker.addEventListener('message',async e=>{
   if(e.data==='incoming')checkAlerts()
   if(e.data==='finance-notice'&&me?.branch==='finance'){
    notify('Ada laporan tutup gerobak yang perlu diperiksa.')
    if(page==='Keuangan'&&!busy)refresh(true).catch(()=>{})
   }
-  if(e.data==='show-finance'&&me?.branch==='finance'&&!busy&&leave())run(()=>go('Keuangan'))
-  if(e.data==='show-orders'&&me&&!me.initial&&!busy&&leave()){
+  if(e.data==='show-finance'&&me?.branch==='finance'&&!busy&&await leave())run(()=>go('Keuangan'))
+  if(e.data==='show-orders'&&me&&!me.initial&&!busy&&await leave()){
    orderFilter='Aktif'
    if(['all','finance'].includes(me.branch))branch=filter.value='all'
    run(()=>go('Pesanan'))
@@ -169,12 +169,12 @@ function reviewProof(o){
   }else img.src=result.proof
   el('team').append(dialog)
   dialog.onclose=()=>dialog.remove()
-  dialog.onclick=e=>{
+  dialog.onclick=async e=>{
    const btn=e.target.closest('button')
    if(!btn)return
    const action=btn.dataset.choice
    if(!action)return dialog.close()
-   if(!confirm(action==='paid'?'Saldo QRIS sudah bertambah '+money(o.total+o.fee+(o.pay_code||0))+' untuk KS-'+o.id+'? Pesanan akan langsung masuk tahap pembuatan.':'Tolak bukti ini dan minta pelanggan mengunggah ulang?'))return
+   if(!await syababUI.confirm({type:'warning',title:action==='paid'?'Konfirmasi pembayaran QRIS':'Minta bukti baru',message:action==='paid'?'Saldo QRIS sudah bertambah '+money(o.total+o.fee+(o.pay_code||0))+' untuk KS-'+o.id+'? Pesanan akan langsung masuk tahap pembuatan.':'Tolak bukti ini dan minta pelanggan mengunggah ulang?',confirmText:action==='paid'?'Dana sudah masuk':'Minta unggah ulang',cancelText:'Periksa lagi',danger:action!=='paid'}))return
    run(async()=>{
     await api(action,{id:o.id,branch:o.branch,ref:result.proof_ref,amount:o.total+o.fee+(o.pay_code||0)})
     dialog.close()
@@ -185,7 +185,7 @@ function reviewProof(o){
   dialog.showModal()
  })
 }
-function processOrder(e){
+async function processOrder(e){
  const btn=e.type==='submit'?e.target.querySelector('button'):e.target.closest('[data-status],[data-proof]')
  if(!btn)return
  e.preventDefault()
@@ -199,11 +199,11 @@ function processOrder(e){
   body.before=o.fee
   body.fee=Number(e.target.elements.fee.value)
   message='Ongkir '+money(body.fee)
-  if(!confirm('Tetapkan '+message+' untuk KS-'+id+'? Setelah ditambah kode unik Rp100–999, total dikirim ke pelanggan dan tidak bisa diubah.'))return
+  if(!await syababUI.confirm({type:'warning',title:'Tetapkan ongkir',message:'Tetapkan '+message+' untuk KS-'+id+'? Setelah ditambah kode unik Rp100–999, total dikirim ke pelanggan dan tidak bisa diubah.',confirmText:'Tetapkan ongkir',cancelText:'Periksa lagi'}))return
  }else if(btn.hasAttribute('data-proof')){
   return reviewProof(o)
- }else if(body.state==='Sampai'&&!confirm('Pesanan KS-'+id+' sudah sampai di alamat pelanggan? Pelanggan akan diminta mengonfirmasi penerimaan.'))return
- else if(body.state==='Batal'&&!confirm('Batalkan pesanan KS-'+id+'?'))return
+ }else if(body.state==='Sampai'&&!await syababUI.confirm({type:'warning',title:'Pesanan sudah sampai?',message:'Pesanan KS-'+id+' sudah sampai di alamat pelanggan? Pelanggan akan diminta mengonfirmasi penerimaan.',confirmText:'Sudah sampai',cancelText:'Belum'}))return
+ else if(body.state==='Batal'&&!await syababUI.confirm({type:'warning',title:'Batalkan pesanan?',message:'Batalkan pesanan KS-'+id+'?',confirmText:'Batalkan pesanan',cancelText:'Kembali',danger:true}))return
  run(async()=>{
   el('incoming').hidden=true
   serial++

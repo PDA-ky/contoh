@@ -231,8 +231,8 @@ function render(o){
    $('fallback').open=true
   }
   $('copy').onclick=async()=>{
-   try{await navigator.clipboard.writeText(String(total));$('copy').textContent='Tersalin ✓'}
-   catch{prompt('Salin nominal',String(total))}
+   try{await navigator.clipboard.writeText(String(total));syababUI.toast({type:'success',message:'Nominal disalin.'})}
+   catch{await syababUI.copy('Salin nominal',String(total))}
   }
  }
  $('recent').innerHTML=recent.filter(r=>r.key!==key).map(r=>'<a href="/bayar#'+r.key+'">'+r.number+'</a>').join('')
@@ -318,12 +318,12 @@ async function sync(op,proof){
   $('message').textContent=e.message||'Periksa koneksi internet.'
  }finally{if(current===version)busy=false}
 }
-$('order-view').onclick=e=>{
+$('order-view').onclick=async e=>{
  const btn=e.target.closest('button')
  if(!btn||(busy&&busy!=='poll'))return
  const op=btn.dataset.op
  if(op==='receive'){
-  if(confirm('Pesanan sudah benar-benar kamu terima?'))sync(op)
+  if(await syababUI.confirm({type:'warning',title:'Konfirmasi penerimaan',message:'Pesanan sudah benar-benar kamu terima?',confirmText:'Ya, sudah diterima',cancelText:'Belum'}))sync(op)
  }else if(op==='report'&&upload){
   btn.disabled=true
   btn.textContent='Mengirim bukti…'

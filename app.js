@@ -66,6 +66,7 @@ function restore(){
   syncCart()
 }
 function toast(text){
+  if(window.syababUI)return window.syababUI.toast({message:text})
   clearTimeout(notification)
   $('#toast').textContent=text
   notification=setTimeout(()=>$('#toast').textContent='',2600)
@@ -430,7 +431,7 @@ form.onsubmit=async e=>{
       return n+' × '+row.kind+' '+row.variant+(row.detail?' ('+row.detail+')':'')+(row.note?' — '+row.note:'')
     }),$('#summary').textContent,data.note].join('\n')
     const target=orderWhatsApp(data)
-    try{await navigator.clipboard.writeText(summary)}catch{window.prompt('Salin pesanan',summary)}
+    try{await navigator.clipboard.writeText(summary)}catch{await syababUI.copy('Salin pesanan',summary)}
     window.open(target,'_blank','noopener,noreferrer')||location.assign(target)
     $('#fail').textContent='Ringkasan disalin dan WhatsApp gerobak dibuka untuk dikonfirmasi.'
     return

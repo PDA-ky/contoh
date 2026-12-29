@@ -94,7 +94,7 @@ function stock(showFirst=false,edit){
   }).join('')||'<div class="tile empty">'+icon('Stok')+'Belum ada laporan stok.</div>'
   for(const btn of el('stock-history').querySelectorAll('[data-copy]'))btn.onclick=async()=>{
    const text=report(rows[btn.dataset.copy])
-   try{await navigator.clipboard.writeText(text);notify('Laporan disalin.')}catch{prompt('Salin laporan',text)}
+   try{await navigator.clipboard.writeText(text);notify('Laporan disalin.')}catch{await syababUI.copy('Salin laporan',text)}
   }
  }
  for(const btn of el('stock-tabs').children)btn.onclick=()=>{
@@ -177,14 +177,14 @@ function stock(showFirst=false,edit){
   progress()
   f.oninput=()=>{f.dataset.dirty='1';progress()}
   f.onchange=f.oninput
-  f.onclick=e=>{
+  f.onclick=async e=>{
    const btn=e.target.closest('button[type=button]')
-   if(btn?.id==='discard'&&leave())el('sheet').innerHTML=''
+   if(btn?.id==='discard'&&await leave())el('sheet').innerHTML=''
   }
-  f.onsubmit=e=>{
+  f.onsubmit=async e=>{
    e.preventDefault()
    if(kind==='Tutup'&&!f.elements.actualCash)return notify('Tunggu ringkasan kas selesai dimuat.')
-   if(!confirm((kind==='Buka'?'Simpan stok awal ':'Tutup dan simpan laporan ')+branches[branch]+'?'))return
+   if(!await syababUI.confirm({type:'warning',title:kind==='Buka'?'Simpan stok awal?':'Tutup gerobak?',message:(kind==='Buka'?'Simpan stok awal ':'Tutup dan simpan laporan ')+branches[branch]+'?',confirmText:kind==='Buka'?'Simpan stok':'Tutup gerobak',cancelText:'Periksa lagi'}))return
    run(async()=>{
     const entries=Object.fromEntries(new FormData(f))
     const finance=kind==='Tutup'?{actualCash:Number(entries.actualCash),nextChange:Number(entries.nextChange),varianceNote:entries.varianceNote}:undefined

@@ -5,7 +5,10 @@ const money=v=>'Rp'+v.toLocaleString('id-ID')
 const date=t=>new Date(t*1000).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'medium',timeStyle:'short'})+' WIB'
 const login=document.querySelector('main form'),nav=document.querySelector('nav'),view=el('view'),filter=el('filter')
 let me,data,page,branch,busy=false,timer,serial=0,cart={},receipt=''
-function notify(msg){
+let allowUnload=false
+addEventListener('beforeunload',e=>{if(!allowUnload&&view.querySelector('[data-dirty]')){e.preventDefault();e.returnValue=''}})
+function notify(msg,type){
+ if(window.syababUI)return window.syababUI.toast({message:msg,type})
  clearTimeout(timer)
  el('notice').hidden=false
  el('notice').textContent=msg
@@ -22,7 +25,7 @@ async function api(action,body={}){
 async function run(fn){
  if(busy)return
  busy=true
- try{await fn()}catch(e){notify(e.message)}finally{busy=false}
+ try{await fn()}catch(e){notify(e.message,'error')}finally{busy=false}
 }
 login.onsubmit=e=>{
  e.preventDefault()
@@ -35,7 +38,7 @@ login.onsubmit=e=>{
   }finally{el('status').textContent=''}
  })
 }
-el('out').onclick=()=>leave()&&run(async()=>{await api('logout');location.reload()})
+el('out').onclick=async()=>{if(await leave())run(async()=>{await api('logout');allowUnload=true;location.reload()})}
 const shapes={
  Penjualan:'M3 3v18h18 M7 15l5-6 4 3 5-8 M16 4h5v5',
  Gerobak:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20 M12 6v6l4 3',
@@ -92,21 +95,21 @@ async function boot(){
  await go(me.initial?'Akun':visible.includes(tab)?tab:'Ringkasan')
  if(!me.initial)startAlerts()
 }
-function leave(){
- return !view.querySelector('[data-dirty]')||confirm('Tinggalkan isian yang belum disimpan?')
+async function leave(){
+ return !view.querySelector('[data-dirty]')||await syababUI.confirm({type:'warning',title:'Perubahan belum disimpan',message:'Isian yang kamu masukkan akan hilang jika meninggalkan halaman ini.',cancelText:'Lanjut mengisi',confirmText:'Tinggalkan halaman',danger:true})
 }
-filter.onchange=()=>{
- if(busy||!leave()){filter.value=branch;window.syncDashboardDropdowns?.();return}
+filter.onchange=async()=>{
+ if(busy||!await leave()){filter.value=branch;window.syncDashboardDropdowns?.();return}
  branch=filter.value
  cart={}
  receipt=''
  run(()=>go(page))
 }
-el('team').addEventListener('click',e=>{
+el('team').addEventListener('click',async e=>{
  const target=e.target.closest('[data-page]')
  if(!target||busy||me.initial)return
  if(target.dataset.page===page&&!target.dataset.branch&&!target.matches('.retry,#incoming,#bell')){window.scrollTo(0,0);return}
- if(!leave())return
+ if(!await leave())return
  const next=target.dataset.page
  if(next==='Kasir'&&me.branch==='finance')return
  if(target.dataset.branch)branch=filter.value=target.dataset.branch

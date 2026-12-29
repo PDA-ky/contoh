@@ -239,7 +239,7 @@ function pos(){
  pay.onclick=()=>run(async()=>{
   if(pay.disabled||!opened||paid<total||!total)return
   const back=paid-total,paidAtSale=paid
-  if(!confirm(branches[branch]+'\nTotal '+money(total)+'\nTunai '+money(paid)+'\nKembalian '+money(back)+'\n\nPembayaran sudah diterima?'))return
+  if(!await syababUI.confirm({type:'warning',title:'Konfirmasi pembayaran tunai',message:branches[branch]+'\nTotal '+money(total)+'\nTunai '+money(paid)+'\nKembalian '+money(back)+'\n\nPembayaran sudah diterima?',confirmText:'Pembayaran diterima',cancelText:'Periksa lagi'}))return
   receipt||=crypto.randomUUID()
   register.inert=true
   try{

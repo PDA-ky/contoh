@@ -40,7 +40,7 @@ async function loadOps(id,auto){
  const root=el('ops')
  tickWib()
  root.oninput=e=>{const f=e.target.closest('form');if(f)f.dataset.dirty='1'}
- root.onsubmit=e=>{
+ root.onsubmit=async e=>{
   e.preventDefault()
   const form=e.target, fields=Object.fromEntries(new FormData(form))
   if(form.id==='range'){
@@ -52,10 +52,10 @@ async function loadOps(id,auto){
    return run(()=>refresh())
   }
   if(fields.cost)fields.cost=Number(fields.cost)
-  if([...root.querySelectorAll('form[data-dirty]')].some(f=>f!==form)&&!confirm('Isian lain belum disimpan. Lanjutkan?'))return
+  if([...root.querySelectorAll('form[data-dirty]')].some(f=>f!==form)&&!await syababUI.confirm({type:'warning',title:'Isian lain belum disimpan',message:'Lanjutkan tanpa menyimpan isian lain?',cancelText:'Lanjut mengisi',confirmText:'Lanjutkan',danger:true}))return
   saveOp(form.dataset.op,{branch:form.dataset.branch||branch,id:Number(form.dataset.id),...fields})
  }
- root.onclick=e=>{
+ root.onclick=async e=>{
   const btn=e.target.closest('button')
   if(!btn||busy||btn.type==='submit'&&btn.form)return
   const d=btn.dataset
@@ -66,7 +66,7 @@ async function loadOps(id,auto){
    el('team').append(dialog);dialog.onclose=()=>dialog.remove();dialog.querySelector('button').onclick=()=>dialog.close();dialog.showModal()
   })
   if(d.step||d.rating||d.days||d.reload){
-   if(!leave())return
+   if(!await leave())return
    if(d.rating)reviewStars=+d.rating
    if(d.days)salesRange={start:data.today-Number(d.days)+1,end:data.today}
    if(!d.reload)opOffset=d.step?Math.max(0,opOffset+Number(d.step)):0
@@ -85,7 +85,7 @@ async function loadOps(id,auto){
    await refresh()
    notify('Pilihan gaji '+d.salary.toLowerCase()+' tersimpan.')
   })
-  if(d.op&&leave()&&confirm(d.op==='receiveStock'?'Barang ini sudah diterima gerobak?':'Batalkan permintaan ini?'))saveOp(d.op,{branch:d.branch,id:+d.id})
+  if(d.op&&await leave()&&await syababUI.confirm({type:'warning',title:d.op==='receiveStock'?'Konfirmasi barang diterima':'Batalkan permintaan',message:d.op==='receiveStock'?'Barang ini sudah diterima gerobak?':'Permintaan ini akan dibatalkan.',confirmText:d.op==='receiveStock'?'Ya, sudah diterima':'Batalkan permintaan',cancelText:'Kembali',danger:d.op!=='receiveStock'}))saveOp(d.op,{branch:d.branch,id:+d.id})
  }
 }
 async function captureAttendance(start){
@@ -203,7 +203,7 @@ async function loadFinance(id,auto){
   if(op==='payout'){d.salaryOpeningId=Number(f.dataset.salaryOpening);d.email=f.dataset.email}
   run(async()=>{await api('finance',{branch:site,op,...d});delete f.dataset.dirty;await refresh();notify('Data keuangan tersimpan.')})
  }
- root.onclick=e=>{
+ root.onclick=async e=>{
   const payroll=e.target.closest('[data-payroll]')
   if(payroll){
    run(async()=>{
@@ -219,7 +219,7 @@ async function loadFinance(id,auto){
    return
   }
   const button=e.target.closest('[data-review]');if(!button)return
-  if(!confirm('Sahkan laporan tutup gerobak ini?'))return
+  if(!await syababUI.confirm({type:'warning',title:'Sahkan laporan',message:'Sahkan laporan tutup gerobak ini?',confirmText:'Sahkan laporan',cancelText:'Periksa lagi'}))return
   run(async()=>{await api('finance',{branch:button.dataset.branch,op:'review',openingId:Number(button.dataset.review)});if(button.dataset.notice)await api('notifications',{read:Number(button.dataset.notice)});await refresh();notify('Laporan disahkan.')})
  }
 }
@@ -259,9 +259,9 @@ async function loadSettings(id){
  '<section class="tile"><h3>Daftar barang · '+safe(shortBranch(settingsSite))+'</h3><div class="setting-list">'+editor+'</div></section></div>'
  view.classList.add('enter')
  const root=el('ops')
- root.onclick=e=>{
+ root.onclick=async e=>{
   const site=e.target.closest('[data-site]:not(form)')
-  if(site){if(!leave())return;settingsSite=site.dataset.site;run(()=>refresh());return}
+  if(site){if(!await leave())return;settingsSite=site.dataset.site;run(()=>refresh());return}
   const attach=e.target.closest('[data-attach]')
   if(attach)run(async()=>{await api('settings',{branch:'all',op:'attachItem',site:settingsSite,id:attach.dataset.attach});me=await api('me');await refresh();notify('Barang terhubung ke gerobak.')})
  }
