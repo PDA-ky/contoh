@@ -26,10 +26,10 @@ document.body.insertAdjacentHTML('afterbegin',String.raw`<a class="skip" href="/
 </symbol>
 </defs></svg>
 <header class="wrap">
-<a href="#beranda"><img class="brand-logo" src="/assets/logo.webp" alt="Kebab Syabab"></a>
+<a href="/"><img class="brand-logo" src="/assets/logo.webp" alt="Kebab Syabab"></a>
 <button class="toggle" aria-label="Buka navigasi" aria-expanded="false" aria-controls="links"><svg class="i" aria-hidden="true"><use href="#i-menu"/></svg></button>
 <nav id="links" aria-label="Utama">
-<a href="#beranda" aria-current="page">Beranda</a>
+<a href="/" aria-current="page">Beranda</a>
 <a href="/menu?v=20261229">Menu</a>
 <a href="tentang.html">Tentang Kami</a>
 <a href="kontak.html">Kontak Kami</a>
@@ -51,7 +51,7 @@ document.body.insertAdjacentHTML('beforeend',String.raw`<footer>
 <div class="wrap">
   <div class="footer-grid">
     <div class="footer-brand">
-      <a href="#beranda"><img src="/assets/logo.webp" class="brand-logo" alt="Kebab Syabab"></a>
+      <a href="/"><img src="/assets/logo.webp" class="brand-logo" alt="Kebab Syabab"></a>
       <strong>Sekali gigit, pengen lagi!</strong>
       <p>Pesan dari Gerobak Alphen atau Kuta Padang. Ambil sendiri atau minta diantar.</p>
       <div class="shortcuts" role="group" aria-label="Kontak dan media sosial" data-arrival>
@@ -62,7 +62,7 @@ document.body.insertAdjacentHTML('beforeend',String.raw`<footer>
     </div>
     <div class="footer-links">
       <h2>Navigasi</h2>
-      <a href="#beranda">Beranda</a>
+      <a href="/">Beranda</a>
       <a href="/menu?v=20261229">Menu</a>
       <a href="#lokasi">Pilih Gerobak</a>
       <a href="tentang.html">Tentang Kami</a>
@@ -142,7 +142,7 @@ document.body.insertAdjacentHTML('beforeend',String.raw`<footer>
 `)
 
 if(!document.querySelector('.journey')){
-  for(const a of document.querySelectorAll('a[href="#beranda"],a[href="#lokasi"]')){
+  for(const a of document.querySelectorAll('a[href="#lokasi"]')){
     a.href='index.html'+a.hash
   }
 }
