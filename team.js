@@ -47,6 +47,8 @@ const shapes={
  Kasir:'M3 6h18v13H3z M3 10h18 M7 15h3',
  Stok:'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10 M8 4.5l9 5',
  Absensi:'M15 21v-2a6 5 0 0 0-12 0v2 M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M16 12l2 2 4-5',
+ Keuangan:'M3 6h18v14H3z M3 10h18 M7 16h5',
+ Pengaturan:'M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5.6 5.6l2.1 2.1 M16.3 16.3l2.1 2.1 M18.4 5.6l-2.1 2.1 M7.7 16.3l-2.1 2.1 M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8',
  Akun:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M6 18q6-7 12 0',
  store:'M4 10v10h16V10 M3 7l2-4h14l2 4v2q-3 4-6 0-3 4-6 0-3 4-6 0z M9 20v-6h6v6',
  bell:'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4z M10 20q2 3 4 0',
@@ -58,10 +60,11 @@ const shapes={
 }
 const icon=key=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+shapes[key]+'"/></svg>'
 const initials=name=>safe(name.split(' ').map(s=>s[0]).join('').slice(0,2).toUpperCase())
-const pages=['Ringkasan','Pesanan','Kasir','Stok','Absensi','Gerobak','Penjualan','Belanja','Ulasan']
+const pages=['Ringkasan','Pesanan','Kasir','Stok','Absensi','Gerobak','Penjualan','Keuangan','Belanja','Ulasan','Pengaturan']
 let period=7
 async function boot(){
  me=await api('me')
+ for(const site of me.sites||[])branches[site.id]=site.name
  document.querySelector('main').hidden=true
  el('team').hidden=false
  document.querySelector('meta[name=theme-color]').content='#f1f2f2'
@@ -75,9 +78,9 @@ async function boot(){
  filter.parentNode.insertAdjacentHTML('beforeend',icon('down'))
  const admin=['all','finance'].includes(me.branch)
  branch=admin?'all':me.branch
- filter.innerHTML=Object.entries({all:'Semua gerobak',...branches}).filter(([id])=>admin||id===branch).map(([id,name])=>'<option value="'+id+'">'+name.replace('Gerobak ','')+'</option>').join('')
+ filter.innerHTML=Object.entries({all:'Semua gerobak',...Object.fromEntries((me.sites||[]).map(site=>[site.id,site.name]))}).filter(([id])=>admin||id===branch).map(([id,name])=>'<option value="'+id+'">'+safe(name.replace('Gerobak ',''))+'</option>').join('')
  filter.disabled=!admin
- const visible=pages.filter(p=>me.branch!=='finance'||p!=='Kasir')
+ const visible=pages.filter(p=>(me.branch!=='finance'||p!=='Kasir')&&(admin||p!=='Pengaturan'))
  const primary=me.branch==='finance'?['Ringkasan','Belanja','Penjualan','Stok']:visible.slice(0,4)
  nav.innerHTML=primary.map(p=>'<button data-page="'+p+'">'+icon(p)+p+'</button>').join('')+'<button id="more" aria-haspopup="dialog">'+icon('Lainnya')+'Lainnya</button>'
  el('more').onclick=()=>el('menu-team').showModal()
@@ -114,7 +117,9 @@ el('team').addEventListener('click',e=>{
  run(async()=>{
   const edit=target.dataset.sheet
   if(edit==='Buka'){
-   const result=await api('openCart',{branch})
+   const setup=await openingSetup(branch)
+   if(!setup)return
+   const result=await api('openCart',{branch,...setup})
    notify(shortBranch(branch)+' dibuka pukul '+timeWib(result.at))
   }
   await go(next)
@@ -124,6 +129,28 @@ el('team').addEventListener('click',e=>{
   }
  })
 })
+async function openingSetup(site){
+ const previous=await api('finance',{branch:site,op:'previous'})
+ const dialog=document.createElement('dialog')
+ dialog.className='opening-dialog'
+ dialog.innerHTML='<form method="dialog"><h3>Buka '+safe(shortBranch(site))+'</h3><p>Uang pecah kemarin: <b>'+money(previous.nextChange)+'</b>. Konfirmasi uang yang tersedia untuk kembalian.</p><label>Kas awal / uang pecah (Rp)<input name="openingCash" type="number" min="0" max="999999999" inputmode="numeric" value="'+previous.nextChange+'" required></label><label>Sumber penyesuaian uang pecah<input name="changeSource" maxlength="160" placeholder="Contoh: tambahan dari Bang Sukian"></label><div class="row"><button type="button" data-cancel>Batal</button><button class="primary">Buka gerobak</button></div></form>'
+ el('team').append(dialog)
+ const answer=new Promise(resolve=>{
+  dialog.onclose=()=>{dialog.remove();resolve(null)}
+  dialog.querySelector('[data-cancel]').onclick=()=>dialog.close()
+  dialog.querySelector('form').onsubmit=e=>{
+   e.preventDefault()
+   const cash=Number(e.target.elements.openingCash.value)
+   if(!Number.isSafeInteger(cash)||cash<0)return
+   const source=e.target.elements.changeSource.value.trim()
+   if(cash!==previous.nextChange&&!source){e.target.elements.changeSource.setCustomValidity('Jelaskan sumber penyesuaian.');e.target.reportValidity();return}
+   dialog.onclose=null;dialog.close();dialog.remove();resolve({openingCash:cash,changeSource:source})
+  }
+  dialog.querySelector('[name=changeSource]').oninput=e=>e.target.setCustomValidity('')
+ })
+ dialog.showModal()
+ return answer
+}
 // Same sliding marker as the public navigation in motion.js.
 function moveMarker(){
  const link=nav.querySelector('[aria-current=page]')
@@ -183,7 +210,7 @@ setInterval(()=>{
  if(me&&!busy&&!document.hidden&&['Ringkasan','Pesanan','Kasir'].includes(page))refresh(true).catch(()=>notify('Pembaruan pesanan tertunda.'))
 },15000)
 const jump=p=>'<button class="circle jump" data-page="'+p+'" title="Buka '+p+'" aria-label="Buka '+p+'">'+icon('arrow')+'</button>'
-const shortBranch=b=>branches[b].replace('Gerobak ','')
+const shortBranch=b=>(branches[b]||b).replace('Gerobak ','')
 const dayName=(day,options)=>new Date(day*86400000).toLocaleDateString('id-ID',{timeZone:'UTC',...options})
 const dayLabel=day=>dayName(day,{day:'numeric',month:'short'})
 const compact=n=>new Intl.NumberFormat('id-ID',{notation:'compact',maximumFractionDigits:1}).format(n)
@@ -219,7 +246,7 @@ function overview(){
  const today=days.at(-1)
  const staff=!['all','finance'].includes(me.branch)
  const rows=data.recent.map(o=>'<tr><td><b>KS-'+o.id+'</b><small>'+safe(o.source)+'</small></td><td>'+shortBranch(o.branch)+'</td><td>'+date(o.created).replace(' WIB','')+'</td><td><span class="state '+o.state+'">'+o.state+'</span></td><td>'+money(o.total)+'</td></tr>').join('')
- view.innerHTML=openingBoard()+`<div class="overview">
+ view.innerHTML=openingBoard()+(data.notices?.length?'<button class="finance-banner" data-page="Keuangan">'+data.notices.length+' laporan tutup menunggu pemeriksaan Bang Sukian →</button>':'')+`<div class="overview">
   <div class="revenue tile">
    <div class="row"><h3>Omzet hari ini</h3>${jump('Penjualan')}</div>
    <div class="wallet">

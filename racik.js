@@ -17,7 +17,7 @@ function sprite(key){
   const y=[57,345,666,978,62,366,682,985][Math.floor(i/3)]
   const [x,w]=[[0,422],[423,404],[828,426]][i%3]
   const h=[246,236,242,246,213,220,220,224][Math.floor(i/3)]
-  return '<span aria-hidden="true" class="cutout" style="aspect-ratio:'+w+'/'+h+';background-image:url(assets/'+(i<12?'racik':'olesan')+'.webp);background-size:'+125400/w+'% '+125400/h+'%;background-position:'+x*100/(1254-w)+'% '+y*100/(1254-h)+'%"></span>'
+  return '<span aria-hidden="true" class="cutout" style="aspect-ratio:'+w+'/'+h+';background-image:url(/assets/'+(i<12?'racik':'olesan')+'.webp?v=20261228-1);background-size:'+125400/w+'% '+125400/h+'%;background-position:'+x*100/(1254-w)+'% '+y*100/(1254-h)+'%"></span>'
 }
 // The same SVG path draws the finished dressing and guides the moving stream.
 const toppings={
@@ -66,7 +66,7 @@ const bottleArt=`<g class="pour-rig">
       <use href="#squeeze-body" fill="var(--sauce)" stroke="#53210e" stroke-width="2"/>
       <path fill="#fff2cb" d="M-36-135Q0-127 36-135V-72Q0-65-36-72Z"/>
       <path fill="none" d="M-36-131Q0-123 36-131M-36-76Q0-69 36-76" stroke="#e7a517" stroke-width="2.8"/>
-      <image href="assets/icon.webp" x="-25" y="-126" width="50" height="50"/>
+      <image href="/assets/icon.webp" x="-25" y="-126" width="50" height="50"/>
       <use href="#squeeze-body" fill="url(#bottle-glass)"/>
       <path stroke="#fff" opacity=".55" stroke-linecap="round" stroke-width="4" fill="none" d="M-26-143q0-9 7-9h17M-27-128v40"/>
       <path stroke="var(--shade)" stroke-width="3" opacity=".5" fill="none" d="M-34-142Q0-135 34-142M-33-63Q0-57 33-63"/>
@@ -187,7 +187,7 @@ function toastCrop(key){
 function toastSprite(key){
   if(key==='mentega')return '<span class="butter-glaze"></span>'
   const [x,y,w,h]=toastCrop(key)
-  return '<span aria-hidden="true" class="cutout art-'+key+'" style="aspect-ratio:'+w+'/'+h+';background-image:url(assets/lapis.webp);background-size:200% '+119900/h+'%;background-position:'+x*100/w+'% '+y*100/(1199-h)+'%"></span>'
+  return '<span aria-hidden="true" class="cutout art-'+key+'" style="aspect-ratio:'+w+'/'+h+';background-image:url(/assets/lapis.webp?v=20261228-1);background-size:200% '+119900/h+'%;background-position:'+x*100/w+'% '+y*100/(1199-h)+'%"></span>'
 }
 function spreadingTool(key){
   // Dry toppings fall onto the toast. The same timing drives the knife and jam reveal.
@@ -954,7 +954,7 @@ function customize(d,editCode){
   note.placeholder=recipe(options[0]).sweet?'Misalnya, panggang lebih garing':'Misalnya, sausnya dipisah'
   photo.src=asset(d.id)
   let row=previous?catalog.get(previous.baseCode||editCode)||previous:options[0]
-  if(!previous&&stockForSelected())row=options.find(option=>availableServings(option,stockForSelected())>0)||row
+  if(!previous&&stockForSelected())row=options.find(option=>availableServings(option,stockForSelected())>0&&!ingredientUnavailable(option,ingredientsForSelected()))||row
   const bandung=d.id==='bakar'
   let floors,side,linked
   function initFloors(){
@@ -1000,9 +1000,10 @@ function customize(d,editCode){
   function refresh(){
     item=compose(row,picks)
     const pending=bandung?floors.findIndex((f,i)=>(!i||!linked)&&f.keys.length!==(f.mix?2:1)):-1
-    finish.disabled=pending!==-1
+    const unavailable=ingredientUnavailable(item,ingredientsForSelected())
+    finish.disabled=pending!==-1||!!unavailable
     $('#pack').disabled=finish.disabled
-    finish.firstElementChild.textContent=finish.disabled?'Lengkapi rasa '+(pending?'bawah':'atas'):'Selesai racik'
+    finish.firstElementChild.textContent=pending!==-1?'Lengkapi rasa '+(pending?'bawah':'atas'):unavailable?'Bahan '+unavailable.replace(' · ',' ')+' habis':'Selesai racik'
     $('#mix-total').textContent=money(item.price)
     $('#mix-name').textContent=bandung?row.fillings.map((keys,i)=>(i?'Bawah · ':'Atas · ')+(flavorNames(keys)||'…')).join(' / '):row.kind+' '+row.variant
     $('#mix-price').textContent=money(row.price)+(item.additions?' + '+money(item.additions):'')+' / porsi'
@@ -1101,6 +1102,7 @@ function customize(d,editCode){
       el.innerHTML='<input name="filling" value="'+key+'" type="'+(active.mix?'checkbox':'radio')+'">'+
         sprite(key)+'<span>'+parts[key]+(extra?'<small>+'+money(extra)+'</small>':'')+'</span>'
       const input=el.firstChild
+      input.disabled=!partAvailable(row,key,ingredientsForSelected())
       input.checked=active.keys.includes(key)
       input.onchange=()=>{
         if(!active.mix)active.keys=[key]
@@ -1131,7 +1133,7 @@ function customize(d,editCode){
         if(d.id==='burger')icon=base.protein
         if(d.id==='omelet')icon=base.protein.length?['daging','telur']:'telur'
         if(d.id!=='kebab'&&r.variant.includes('Komplit'))icon=['keju','daging']
-        const count=availableServings(r,available)
+        const count=recipe(r).sweet&&ingredientUnavailable(r,ingredientsForSelected())?0:availableServings(r,available)
         return [r,r.variant,money(r.price)+(count===null?'':' · '+count+' tersedia'),icon,count===0]
       })
       const title=spec.sweet?'Rasa':d.id==='kebab'?'Ukuran':'Varian'
@@ -1176,6 +1178,8 @@ function customize(d,editCode){
         const add=priceExtra(row,spec,picks,key)
         const art=partArt(d.id,key)
         btn.innerHTML=sprite(art)+'<span>'+partName(d.id,key)+(add?'<small>+'+money(add)+'</small>':'')+'</span>'
+        btn.disabled=!picks.includes(key)&&!partAvailable(row,key,ingredientsForSelected())
+        if(btn.disabled)btn.title='Bahan sedang habis di gerobak ini'
         btn.onclick=()=>{
           picks=picks.includes(key)?picks.filter(k=>k!==key):[...picks,key]
           refresh()

@@ -7,6 +7,11 @@ if('serviceWorker' in navigator){
   .then(()=>navigator.serviceWorker.ready).then(reg=>{registration=reg}).catch(()=>{})
  navigator.serviceWorker.addEventListener('message',e=>{
   if(e.data==='incoming')checkAlerts()
+  if(e.data==='finance-notice'&&me?.branch==='finance'){
+   notify('Ada laporan tutup gerobak yang perlu diperiksa.')
+   if(page==='Keuangan'&&!busy)refresh(true).catch(()=>{})
+  }
+  if(e.data==='show-finance'&&me?.branch==='finance'&&!busy&&leave())run(()=>go('Keuangan'))
   if(e.data==='show-orders'&&me&&!me.initial&&!busy&&leave()){
    orderFilter='Aktif'
    if(['all','finance'].includes(me.branch))branch=filter.value='all'
@@ -250,7 +255,7 @@ function orders(auto=false){
   el('push-toggle').onclick=togglePush
   el('queue-tabs').onclick=e=>{
    const t=e.target.closest('[data-tab]')
-   if(t){orderFilter=t.dataset.tab;orders(true)}
+   if(t){orderFilter=t.dataset.tab;orders(true);el('queue-tabs').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})}
   }
   el('queue').onclick=processOrder
   el('queue').onsubmit=processOrder
@@ -258,7 +263,9 @@ function orders(auto=false){
  view.querySelector('.branch-list').innerHTML=data.carts.map(badge).join('')
  const tabsEl=el('queue-tabs')
  const offset=tabsEl.scrollLeft
- tabsEl.innerHTML=tabs.map(t=>'<button data-tab="'+t+'" aria-pressed="'+(t===orderFilter)+'">'+t+'<span>'+list.filter(o=>matches(o,t)).length+'</span></button>').join('')
+ const counts=Object.fromEntries((data.orderCounts||[]).map(row=>[row.state,row.n]))
+ const total=t=>t==='Aktif'?Object.entries(counts).reduce((n,[state,count])=>n+(!['Batal','Selesai'].includes(state)?count:0),0):t==='Dibuat'?(counts.Dibuat||0)+(counts.Diproses||0):counts[t]||0
+ tabsEl.innerHTML=tabs.map(t=>'<button data-tab="'+t+'" aria-pressed="'+(t===orderFilter)+'">'+t+'<span>'+total(t)+'</span></button>').join('')
  tabsEl.scrollLeft=offset
  const queue=el('queue')
  const filtered=list.filter(o=>matches(o,orderFilter))

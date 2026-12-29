@@ -28,6 +28,7 @@ const storage='syabab.order.v2'
 let basket={}, selected='', notification, ticket
 const branchInventory=new Map()
 const stockForSelected=()=>branchInventory.get(selected)?.opening?.remaining
+const ingredientsForSelected=()=>branchInventory.get(selected)?.opening?.ingredients
 function menuAvailability(){
  const site=branchInventory.get(selected)
  for(const btn of all('.grid article button')){
@@ -40,13 +41,18 @@ function menuAvailability(){
   if(!label){label=document.createElement('small');label.className='menu-stock';card.querySelector('h3').after(label)}
   const remaining=site?.opening?.remaining
   const variants=menu.filter(row=>row.group===group)
-  const available=remaining?Math.max(...variants.map(row=>availableServings(row,remaining))):null
+  const available=remaining?Math.max(...variants.map(row=>ingredientUnavailable(row,ingredientsForSelected())?0:availableServings(row,remaining))):null
   label.textContent=remaining?(group==='kebab'?'Mini '+(remaining['Tortila · Mini']||0)+' · Sedang '+(remaining['Tortila · Sedang']||0)+' · Besar '+(remaining['Tortila · Besar']||0):'Stok tersedia '+available):''
  }
 }
 function basketShortage(items){
  const site=branchInventory.get(selected)
- return site?stockShortage(items,site.opening?.remaining||{}):null
+ if(!site)return null
+ for(const code of Object.keys(items)){
+  const row=byCode(code)
+  if(row){const unavailable=ingredientUnavailable(row,site.opening?.ingredients);if(unavailable)return unavailable}
+ }
+ return stockShortage(items,site.opening?.remaining||{})
 }
 function restore(){
   try{
@@ -85,9 +91,9 @@ function syncCart(deferCount=false){
     b.querySelector('span').textContent=chosen?'Terpilih ✓':'Pilih gerobak'
   })
 }
-for(const [id,name] of Object.entries(branches)){
-  $('#branch').add(new Option(name,id))
-  if(!$('#branches'))continue
+function registerBranch(id,name){
+  if(!Array.from($('#branch').options).some(option=>option.value===id))$('#branch').add(new Option(name,id))
+  if(!$('#branches')||$('#branches').querySelector('[data-id="'+id+'"]'))return
   const button=document.createElement('button')
   button.dataset.id=id
   button.innerHTML='<svg class="cart" aria-hidden="true"><use href="#cart"/></svg><strong>'+name+'</strong><span></span>'
@@ -99,6 +105,7 @@ for(const [id,name] of Object.entries(branches)){
   }
   $('#branches').append(button)
 }
+for(const [id,name] of Object.entries(branches))registerBranch(id,name)
 $('#branch').onchange=e=>{selected=e.target.value;save()}
 for(const link of all('[data-choose]')){
   link.addEventListener('click',()=>{
@@ -530,6 +537,9 @@ if(liveSite||['localhost','127.0.0.1'].includes(location.hostname)){
       if(!response.ok)return
       for(const status of await response.json()){
         const {branch,opened}=status
+        branches[branch]=status.name||branches[branch]||branch
+        if(status.phone)branchWhatsApp[branch]=status.phone
+        registerBranch(branch,branches[branch])
         branchInventory.set(branch,status)
         const option=Array.from($('#branch').options).find(o=>o.value===branch)
         if(!option||!Object.hasOwn(branches,branch))continue

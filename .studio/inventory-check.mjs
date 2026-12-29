@@ -38,7 +38,7 @@ const groups=(await request('me',{})).materials.Buka
 const initial=Object.fromEntries(Object.entries(groups).flatMap(([group,items])=>items.map(item=>[group+' · '+item,['Gas','Daging'].includes(group)?'Masih banyak':statusNames.has(item)?'Aman':'1'])))
 Object.assign(initial,{[bun]:2,'Roti · Bandung':10,[classic]:1,'Tortila · Mini':1,'Tortila · Sedang':2,'Tortila · Besar':3,[egg]:3,[patty]:1})
 async function open(location){
- const {at}=await request('openCart',{branch:location})
+ const {at}=await request('openCart',{branch:location,openingCash:0,changeSource:''})
  assert(at)
  const {id}=db.prepare('SELECT max(id) AS id FROM reports WHERE branch=?').get(location)
  await request('stock',{branch:location,kind:'Buka',openingId:id,stock:initial})
@@ -135,7 +135,7 @@ const closing={...initial,
  'Gas · Gas Kompor':'Setengah lagi','Gas · Gas Masak Daging Kebab':'Habis total'
 }
 await request('stock',{branch,kind:'Tutup',stock:{...closing,'Stok sisa · Mayones':''}},400)
-await request('stock',{branch,kind:'Tutup',stock:closing})
+await request('stock',{branch,kind:'Tutup',stock:closing,finance:{actualCash:0,nextChange:0,varianceNote:'Periksa kas dummy'}})
 assert.equal(purchase('Saus tomat').state,'Diminta')
 assert.equal(purchase('Keju').state,'Diminta')
 assert.equal(purchase('Srikaya').state,'Diminta')
@@ -148,5 +148,5 @@ const closingDetail=JSON.parse(db.prepare("SELECT detail FROM reports WHERE bran
 assert.equal(closingDetail.opening[bun],'2')
 assert.equal(closingDetail.system[classic],1)
 assert(closingDetail.openingAt)
-await request('stock',{branch,kind:'Tutup',stock:closing},409)
+await request('stock',{branch,kind:'Tutup',stock:closing,finance:{actualCash:0,nextChange:0,varianceNote:'Periksa kas dummy'}},409)
 console.log('OK: recipes, branches, opening, combined stock, retry, reservation, cancellation, physical sale, purchases, oversell and reset')

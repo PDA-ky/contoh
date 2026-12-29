@@ -155,6 +155,28 @@ function stockIngredients(row){
   if((group==='burger'||group==='omelet')&&picks.includes('daging'))used.push('Protein · Daging burger')
   return used
 }
+const ingredientStock={selada:'Sayur · Selada',timun:'Sayur · Timun',tomat:'Sayur · Tomat',
+ keju:'Stok sisa · Keju',abon:'Stok sisa · Abon',merah:'Stok sisa · Saus tomat',pedas:'Stok sisa · Saus cabai',mayo:'Stok sisa · Mayones',
+ putih:'Stok sisa · Susu putih',sucok:'Stok sisa · Susu coklat',mentega:'Stok sisa · Mentega',
+ coklat:'Selai · Meses',nanas:'Selai · Nanas',pandan:'Selai · Pandan',srikaya:'Selai · Srikaya',stroberi:'Selai · Strawberry',beri:'Selai · Blue Berry',kacang:'Selai · Kacang'}
+function partStockKey(row,key){return key==='keju'&&recipe(row).sweet?'Selai · Keju':ingredientStock[key]||null}
+function partAvailable(row,key,availability){
+ if(!availability)return true
+ const stock=partStockKey(row,key)
+ return (!stock||availability[stock]===true)&&!(recipe(row).sweet&&['coklat','keju'].includes(key)&&availability['Stok sisa · Mentega']!==true)
+}
+function ingredientRequirements(row){
+ const spec=recipe(row),picks=row.picks||spec.defaults
+ const keys=spec.sweet?[...spec.flavor,...picks.filter(k=>spec.sauces.includes(k))]:[...picks]
+ if(spec.butter)keys.push('mentega')
+ if(row.group==='kebab'&&picks.includes('daging'))keys.push('kebabMeat')
+ return [...new Set(keys.map(key=>key==='kebabMeat'?'Daging · Kondisi daging kebab':
+  key==='keju'&&spec.sweet?'Selai · Keju':ingredientStock[key]).filter(Boolean))]
+}
+function ingredientUnavailable(row,availability){
+ if(!availability)return null
+ return ingredientRequirements(row).find(key=>availability[key]!==true)||null
+}
 function stockShortage(items,remaining){
   const left={...remaining}
   for(const [code,n] of Object.entries(items)){
@@ -171,4 +193,4 @@ function availableServings(row,remaining){
   if(!remaining)return null
   return Math.max(0,Math.min(...stockIngredients(row).map(key=>Number(remaining[key])||0)))
 }
-if(typeof module!=='undefined')module.exports={menu,branches,resolveItem,stockIngredients,stockShortage,availableServings}
+if(typeof module!=='undefined')module.exports={menu,branches,resolveItem,stockIngredients,stockShortage,availableServings,ingredientRequirements,ingredientUnavailable,partAvailable}

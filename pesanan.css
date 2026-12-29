@@ -90,11 +90,17 @@
  #team .shell:has(#queue) .bar .tools{width:auto}
  #team .shell:has(#queue) .bar{margin:13px 0;gap:5px}
  #team .shell:has(#queue) #filter{font-size:14px}
- #queue-tabs{display:grid;width:100%;grid-template-columns:repeat(3,1fr);border-radius:21px}
- #team #queue-tabs button{padding:7px 2px;gap:5px;min-height:42px}
+ #queue-tabs{display:flex;width:100%;max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain;scroll-snap-type:x proximity;border-radius:21px;touch-action:pan-x}
+ #team #queue-tabs button{padding:9px 13px;gap:5px;min-height:44px;scroll-snap-align:start}
 }
 @media(max-width:365px){
  #team .shell:has(#queue) #filter{padding-left:10px;padding-right:24px}
  .shell:has(#queue) .choose svg:first-child{display:none}
- #team #queue-tabs button{font-size:12px;gap:3px}
+ #team #queue-tabs button{font-size:13px;gap:5px}
 }
+#queue-tabs{display:flex;width:100%;max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:#b6d5c6 transparent}
+#queue-tabs button{scroll-snap-align:start;transition:background .24s ease,color .24s ease,transform .24s ease}
+#queue-tabs button[aria-pressed=true]{transform:scale(1.02)}
+#queue .ticket{animation:ticket-in .32s cubic-bezier(.2,.8,.25,1) both}
+@keyframes ticket-in{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){#queue .ticket{animation:none}}

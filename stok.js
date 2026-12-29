@@ -81,6 +81,13 @@ function stock(showFirst=false,edit){
     <summary><span class="tag ${r.kind==='Buka'?'open':''}">${r.kind}</span><span>${shortBranch(r.branch)}<small>${date(r.created)} · ${safe(r.author)}</small></span>${icon('down')}</summary>
     <div class="report-list">${items.map(([k,v])=>{const [g,l]=k.split(' · ');return '<div>'+stockImage(g,l)+'<span>'+safe(k)+'</span><b>'+safe(v)+'</b></div>'}).join('')}</div>
     ${figures?'<details class="report-calculation"><summary>Lihat perhitungan stok</summary>'+figures+'</details>':''}
+    ${detail?.finance?'<details class="report-calculation"><summary>Lihat hasil usaha dan kas</summary>'+Object.entries({
+      'Uang laku':detail.finance.sales,'Tunai':detail.finance.cashSales,'QRIS':detail.finance.qrisSales,
+      'Pengeluaran':detail.finance.cashExpenses+detail.finance.otherExpenses,'Gaji hari ini':detail.finance.salaryTotal,
+      'Gaji dibayar':detail.finance.salaryPaidCash+detail.finance.salaryPaidOther,'Gaji disimpan':detail.finance.salarySaved,
+      'Selisih kas':detail.finance.difference,'Uang pecah besok':detail.finance.nextChange,'Setoran tunai':detail.finance.deposit,
+      [detail.finance.resultLabel]:detail.finance.operatingResult
+     }).map(([k,v])=>'<div><span>'+safe(k)+'</span><b>'+money(v)+'</b></div>').join('')+'</details>':''}
     <div class="share-stock"><a class="primary" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(text)}">Kirim ke grup WhatsApp ${icon('arrow')}</a><button data-copy="${i}">Salin laporan</button></div>
     <small>Pilih grup tujuan di WhatsApp, lalu tekan Kirim.</small>
    </details>`
@@ -119,27 +126,48 @@ function stock(showFirst=false,edit){
  const c=data.carts[0],kind=edit==='Tutup'?'Tutup':'Buka'
  if(!c.opened||kind==='Buka'&&(!c.opening||c.opening.entries.length))return
  {
-  const groups=Object.entries(me.materials[kind])
-  const statusItems=new Set(['Stok sisa · Kertas bungkus','Stok sisa · Plastik','Stok sisa · Sarung tangan','Stok sisa · Clink pembersih kaca','Stok sisa · Sabun cuci','Stok sisa · Mata pisau','Sayur · Selada','Sayur · Timun','Selai · Srikaya','Selai · Strawberry'])
-  const field=(group,label)=>{
-   const name=group+' · '+label
-   const cond=['Daging','Gas'].includes(group)
-   const status=statusItems.has(name)
-   const title=group==='Tortila'?'Tortila '+label:label
+  const items=(me.catalog?.[branch]||[]).filter(item=>item.item_active&&item.branch_active)
+  const groups=items.length?Object.entries(items.reduce((all,item)=>{(all[item.group_name]??=[]).push(item);return all},{})):Object.entries(me.materials[kind]).map(([group,fields])=>[group,fields.map(name=>({legacy_key:group+' · '+name,name,group_name:group,input_type:['Gas','Daging'].includes(group)?'condition':'number'}))])
+  const field=item=>{
+   const name=item.legacy_key
+   const [originalGroup,originalLabel]=name.split(' · ')
+   const cond=item.input_type==='condition'
+   const status=item.input_type==='status'
+   const title=item.group_name==='Tortila'?'Tortila '+item.name:item.name
    const caption=cond?'Kondisi barang':status?'Kondisi barang':'Jumlah stok yang '+(kind==='Buka'?'ada saat buka':'tersisa')
-   const attrs='name="'+name+'" aria-label="'+title+'"'
+   const attrs='name="'+safe(name)+'" aria-label="'+safe(title)+'"'
    const control=cond?'<select data-stock-field required '+attrs+'><option value="">Pilih kondisi</option><option>Masih banyak</option><option>Setengah lagi</option><option>Sedikit lagi</option><option>Habis total</option></select>':
     status?'<div class="stock-status" data-stock-field role="radiogroup" aria-label="'+title+'">'+['Aman','Beli','Habis'].map((value,i)=>'<label><input type="radio" '+attrs+' value="'+value+'" '+(!i?'required':'')+'><span>'+value+'</span></label>').join('')+'</div>':
     '<input data-stock-field required '+attrs+' type="number" inputmode="numeric" min="0" max="999999" step="1" placeholder="Isi jumlah">'
-   return '<div class="supply stock-entry">'+stockImage(group,label)+'<b>'+title+'</b><label class="stock-caption">'+caption+'</label>'+control+(cond||status?'':'<small>Isi 0 jika habis.</small>')+'</div>'
+   const art=item.custom_image?'<span class="stock-img" aria-hidden="true"><img alt="" src="/api/material-image?id='+encodeURIComponent(item.id)+'"></span>':item.image?'<span class="stock-img" aria-hidden="true"><img alt="" src="/assets/'+safe(item.image)+'"></span>':stockImage(originalGroup,originalLabel)
+   return '<div class="supply stock-entry">'+art+'<b>'+safe(title)+'</b><label class="stock-caption">'+caption+(cond||status?'':' · '+safe(item.unit||'unit'))+'</label>'+control+(cond||status?'':'<small>Isi 0 jika habis.</small>')+'</div>'
   }
   el('sheet').innerHTML=`<form class="stock-form enter"><div class="row"><h3>Stok ${kind.toLowerCase()} · ${shortBranch(branch)}</h3><button type="button" id="discard">Batal</button></div>
    <p class="opening-stamp">${startLabel(c)}</p>
    <p class="muted">Isi jumlah sebenarnya atau pilih satu kondisi untuk setiap barang.</p>
-   ${groups.map(([g,fields])=>'<h4>'+({ 'Stok sisa':'Bahan stok umum',Daging:'Kondisi daging kebab',Gas:'Kondisi gas' }[g]||g)+'</h4><div class="supplies">'+fields.map(l=>field(g,l)).join('')+'</div>').join('')}
+   ${groups.map(([g,fields])=>'<h4>'+safe(({ 'Stok sisa':'Bahan stok umum',Daging:'Kondisi daging kebab',Gas:'Kondisi gas' }[g]||g))+'</h4><div class="supplies">'+fields.map(field).join('')+'</div>').join('')}
+   ${kind==='Tutup'?'<section id="close-finance" class="tile close-finance" aria-live="polite">Memuat ringkasan kas…</section>':''}
    <div id="stock-needs" role="status"></div>
    <div class="stock-save"><span id="progress" role="status"></span><button class="primary">${kind==='Buka'?'Simpan stok buka':'Simpan &amp; tutup gerobak'}</button></div></form>`
   const f=el('sheet').firstChild,fields=[...f.querySelectorAll('[data-stock-field]')]
+  if(kind==='Tutup')api('finance',{branch,op:'preview'}).then(result=>{
+   if(!f.isConnected)return
+   const t=result.totals,workers=result.workers.map(w=>'<li>'+safe(w.name)+' · '+(w.complete?'Absensi lengkap':'Perlu pemeriksaan')+' · '+safe(w.choice||'Pilihan gaji belum diisi')+'</li>').join('')
+   el('close-finance').innerHTML='<h4>Rekap kas otomatis</h4><div class="finance-lines">'+[
+    ['Kas awal',t.openingCash],['Penjualan tunai',t.cashSales],['Penjualan QRIS',t.qrisSales],['Pengeluaran dari kas',t.cashExpenses],['Gaji dibayar dari kas',t.salaryPaidCash],['Gaji disimpan',t.salarySaved],['Kas seharusnya',t.expectedCash]
+   ].map(([name,n])=>'<div><span>'+name+'</span><b>'+money(n)+'</b></div>').join('')+'</div>'+
+   (result.payrollWarning?'<p class="finance-warning">'+safe(result.payrollWarning)+'</p>':'')+
+   (workers?'<details><summary>Absensi dan pilihan gaji</summary><ul>'+workers+'</ul></details>':'')+
+   '<div class="finance-inputs"><label>Uang tunai aktual di kasir (Rp)<input required type="number" inputmode="numeric" min="0" max="999999999" name="actualCash" placeholder="Hitung uang fisik"></label><label>Uang pecah untuk besok (Rp)<input required type="number" inputmode="numeric" min="0" max="999999999" name="nextChange" value="'+t.openingCash+'"></label><label>Catatan selisih kas<input maxlength="300" name="varianceNote" placeholder="Diisi jika kas tidak cocok"></label></div><p class="finance-difference" role="status"></p>'
+   const actual=f.elements.actualCash,change=f.elements.nextChange,note=f.elements.varianceNote,display=f.querySelector('.finance-difference')
+   const update=()=>{
+    const value=actual.value===''?null:Number(actual.value),next=change.value===''?null:Number(change.value)
+    const difference=value===null?null:value-t.expectedCash
+    display.textContent=difference===null?'Isi uang tunai yang benar-benar tersisa.':difference===0?'Kas cocok · Selisih Rp0':(difference<0?'Kekurangan kas ':'Kelebihan kas ')+money(Math.abs(difference))+(next!==null&&next<=value?' · Setoran '+money(value-next):'')
+    note.required=difference!==null&&difference!==0
+   }
+   actual.oninput=change.oninput=update;update()
+  }).catch(error=>{if(f.isConnected)el('close-finance').textContent='Rekap kas belum tersedia: '+error.message})
   function progress(){
    const n=fields.filter(i=>i.matches('input,select')?i.value!==''&&i.validity.valid:!!i.querySelector(':checked')).length
    el('progress').textContent=n+' / '+fields.length+' terisi'
@@ -155,9 +183,13 @@ function stock(showFirst=false,edit){
   }
   f.onsubmit=e=>{
    e.preventDefault()
+   if(kind==='Tutup'&&!f.elements.actualCash)return notify('Tunggu ringkasan kas selesai dimuat.')
    if(!confirm((kind==='Buka'?'Simpan stok awal ':'Tutup dan simpan laporan ')+branches[branch]+'?'))return
    run(async()=>{
-    const result=await api('stock',{branch,kind,openingId:kind==='Buka'?c.opening.id:undefined,stock:Object.fromEntries(new FormData(f))})
+    const entries=Object.fromEntries(new FormData(f))
+    const finance=kind==='Tutup'?{actualCash:Number(entries.actualCash),nextChange:Number(entries.nextChange),varianceNote:entries.varianceNote}:undefined
+    delete entries.actualCash;delete entries.nextChange;delete entries.varianceNote
+    const result=await api('stock',{branch,kind,openingId:kind==='Buka'?c.opening.id:undefined,stock:entries,finance})
     delete f.dataset.dirty
     await refresh()
     stock(true)

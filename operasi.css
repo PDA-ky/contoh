@@ -76,3 +76,55 @@
 #ops .avatar{flex-shrink:0}
 #ops .supply-card .line .stock-img{min-width:0}
 #ops .supply-card .line span:not(.stock-img){min-width:85px}
+.opening-dialog,.attendance-dialog{padding:22px;width:min(92vw,520px);background:white}
+.opening-dialog form,.attendance-dialog{display:grid;gap:15px}
+.opening-dialog form>label{display:grid;gap:6px}
+.opening-dialog input{width:100%;height:49px;padding:10px 13px;font-size:16px;border:1px solid #b9d7c6;border-radius:13px}
+.opening-dialog .row,.attendance-dialog>.row{justify-content:space-between;gap:12px}
+.opening-dialog .row button,.attendance-dialog>.row button{min-height:45px;padding-inline:18px;border-radius:25px}
+.camera-frame{position:relative;width:min(100%,350px);aspect-ratio:1;margin:auto;overflow:hidden;background:#102b20;border-radius:24px}
+.camera-frame :is(video,img){width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.camera-frame>span{position:absolute;inset:12%;border:3px dashed #ecffdf;border-radius:50%;pointer-events:none;box-shadow:0 0 0 100px #071c1255}
+.camera-status{min-height:42px;color:#315246}
+.attendance-proof{max-width:100%;max-height:58dvh;object-fit:contain;border-radius:15px}
+.photo-actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}
+#ops .photo-actions button{min-height:31px;padding:4px 9px;border-radius:12px;background:#e9f7ee;color:#075d3d;font-size:12px}
+.salary-choice{margin-top:12px;padding:15px;border:1px solid #ffffff66;border-radius:17px;background:#ffffff1a}
+.salary-choice p{margin:5px 0 12px!important}
+.salary-choice>div{display:flex;gap:8px}
+#ops .salary-choice button{margin:0;flex:1;padding:10px;border:1px solid #fff9}
+#ops .salary-choice button[aria-pressed=true]{background:#f9d14b;color:#183024;border-color:#f9d14b}
+@media(max-width:680px){.opening-dialog,.attendance-dialog{padding:20px}.camera-frame{width:min(100%,280px)}}
+.finance-page,.finance-branch{min-width:0}
+.finance-branch{display:grid;gap:14px}
+.finance-branch>.row{justify-content:space-between;flex-wrap:wrap}
+.finance-branch>.row h3{color:#087e55}
+.finance-page .tile{min-width:0}
+.finance-page .finance-lines{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;margin-top:14px}
+.finance-page .finance-lines>div{display:flex;justify-content:space-between;gap:9px;border-bottom:1px solid #e2ebe4;padding:9px 0;min-width:0}
+.finance-page .finance-lines span{min-width:0;overflow-wrap:anywhere}
+.finance-page .finance-lines b{white-space:nowrap}
+.finance-report{margin-top:15px;padding:17px;background:#f7faf8;border:1px solid #e1ebe5;border-radius:18px}
+.finance-report>.row{justify-content:space-between;flex-wrap:wrap}
+.finance-report>.primary{margin-top:15px}
+.salary-row{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:15px 0;border-bottom:1px solid #e2ebe5}
+.salary-row>span{min-width:0;flex:1}
+.salary-row small{display:block;margin-top:3px}
+.salary-row form{flex-basis:100%;margin-top:0!important}
+.finance-notices button{margin-top:10px;width:100%;text-align:left;justify-content:space-between;background:#e9f7ee;color:#075d3d;padding:13px;border-radius:12px}
+.finance-banner{width:100%;margin:14px 0;padding:15px 18px;border-radius:18px;background:#e5f5e9;color:#075d3d;text-align:left;font-weight:700;box-shadow:0 2px 12px #0c583318}
+@media(max-width:650px){.finance-page .finance-lines{grid-template-columns:1fr}.finance-page .finance-lines>div{font-size:14px}.finance-branch>.row{margin-top:10px}}
+.settings-page{min-width:0}
+.settings-page>.tile{min-width:0}
+.settings-page .setting-sites{overflow-x:auto;flex-wrap:nowrap;max-width:100%;padding-bottom:5px}
+.settings-page .setting-sites button{white-space:nowrap;flex:none}
+.setting-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:10px;margin-top:14px}
+#ops .setting-item{margin:0;padding:0;border:1px solid #e0ebe4;border-radius:17px;min-width:0;overflow:hidden}
+#ops .setting-item summary{display:flex;align-items:center;gap:11px;background:#f8fcf9;min-height:65px}
+.setting-item summary>span:last-child{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.setting-item summary .stock-img,.setting-item summary>img{width:51px;height:41px;flex:none;object-fit:contain}
+#ops .setting-item form{padding:12px;margin:0;align-items:end}
+#ops .setting-check{display:flex!important;align-items:center;gap:9px;flex-basis:100%}
+#ops .setting-check input{width:20px;height:20px;flex:none;accent-color:#087e55}
+.setting-attach{padding:10px 14px;margin:7px;border-radius:20px;background:#e8f6ed;color:#075d3c}
+@media(max-width:600px){.setting-list{grid-template-columns:1fr}}
