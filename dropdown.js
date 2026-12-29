@@ -47,6 +47,8 @@
   state.trigger.setAttribute('aria-expanded','false')
   state.trigger.removeAttribute('aria-activedescendant')
   panel.classList.remove('is-visible');panel.classList.add('is-closing')
+  panel.removeAttribute('id')
+  panel.querySelectorAll('[id]').forEach(item=>item.removeAttribute('id'))
   if(focus&&state.trigger.isConnected)state.trigger.focus({preventScroll:true})
   setTimeout(()=>{if(panel.matches(':popover-open'))panel.hidePopover();panel.remove()},170)
  }
@@ -109,7 +111,7 @@
   })
   trigger.addEventListener('keydown',e=>{
    if(['ArrowDown','ArrowUp','Home','End','Enter',' '].includes(e.key))e.preventDefault()
-   if(e.key==='Escape'){close(true);return}
+   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(true);return}
    if(e.key==='Tab'){close();return}
    if(e.key==='ArrowDown'||e.key==='ArrowUp'){
     if(current!==state)open(state)
@@ -136,7 +138,7 @@
   if(option&&current.panel.contains(option)){choose(current,Number(option.dataset.index));return}
   if(!current.trigger.contains(e.target)&&!current.panel.contains(e.target))close()
  })
- document.addEventListener('keydown',e=>{if(e.key==='Escape'&&current){e.stopPropagation();close(true)}})
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&current){e.preventDefault();e.stopPropagation();close(true)}})
  addEventListener('resize',()=>{if(current)position(current)})
  addEventListener('scroll',e=>{if(current&&!current.panel.contains(e.target))close()},true)
  const observer=new MutationObserver(records=>{
