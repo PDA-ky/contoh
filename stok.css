@@ -49,12 +49,11 @@
 #team .bill-info button{font-size:14px;padding:8px 12px}
 #team .ticket .Dibuat{background:#fff0c8;color:#865306}
 #team .ticket .Diantar,#team .ticket .Siap{background:#d7f4ff;color:#164f74}
-#team #queue-tabs{flex-wrap:wrap}
+#team #queue-tabs{flex-wrap:nowrap}
 #team .ticket-actions button:disabled{cursor:default}
 @media(max-width:810px){
  .stock-save{bottom:calc(90px + env(safe-area-inset-bottom))}
  #stock-history{scroll-margin-top:12px}
- #team #queue-tabs{grid-template-columns:repeat(3,1fr)}
 }
 @media(max-width:560px){
  .stock-form{padding:12px}
@@ -121,3 +120,17 @@
  .stock-entry b{min-height:0}
  #team .stock-entry>input{min-width:0}
 }
+/* Finance follows the stock checklist without adding technical fields to its cards. */
+#sheet .close-finance{display:block;margin:24px 0;padding:clamp(18px,3vw,28px);background:#f8fcf9;border:1px solid #d8e9df;border-radius:24px}
+#sheet .close-finance h4{margin:0 0 14px}
+#sheet .finance-lines{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px}
+#sheet .finance-lines>div,#stock-history .report-calculation>div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #dbeae0;min-width:0}
+#sheet .finance-lines span{min-width:0}
+#sheet .finance-lines b{white-space:nowrap}
+#sheet .finance-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px;margin-top:18px}
+#sheet .finance-inputs label{display:grid;gap:7px;font-weight:620}
+#sheet .finance-inputs input{width:100%;min-height:49px;padding:10px 13px;border:1px solid #bdd6c6;border-radius:14px;background:#fff;font-size:16px}
+#sheet .finance-difference{font-weight:720;color:#126645;margin:15px 0 0}
+#sheet .finance-warning{color:#8b4d08;background:#fff2d6;border-radius:12px;padding:10px 12px}
+#sheet .close-finance details{margin-top:14px}
+@media(max-width:600px){#sheet .finance-lines{grid-template-columns:1fr}#sheet .close-finance{margin-inline:0}}

@@ -98,8 +98,8 @@
  .shell:has(#queue) .choose svg:first-child{display:none}
  #team #queue-tabs button{font-size:13px;gap:5px}
 }
-#queue-tabs{display:flex;width:100%;max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:#b6d5c6 transparent}
-#queue-tabs button{scroll-snap-align:start;transition:background .24s ease,color .24s ease,transform .24s ease}
+#team #queue-tabs{display:flex;flex-wrap:nowrap;justify-content:flex-start;width:100%;max-width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:#b6d5c6 transparent;-webkit-overflow-scrolling:touch}
+#team #queue-tabs button{flex:0 0 auto;scroll-snap-align:start;transition:background .24s ease,color .24s ease,transform .24s ease}
 #queue-tabs button[aria-pressed=true]{transform:scale(1.02)}
 #queue .ticket{animation:ticket-in .32s cubic-bezier(.2,.8,.25,1) both}
 @keyframes ticket-in{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
