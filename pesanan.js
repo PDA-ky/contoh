@@ -265,7 +265,7 @@ function orders(auto=false){
  if(!auto||!el('queue')){
   view.innerHTML=`<div class="queue-toolbar">
     <div class="branch-list">${data.carts.map(badge).join('')}</div>
-    <div class="alert-tools"><button class="today-orders">${icon('Pesanan')} Riwayat hari ini</button><span id="sync">Terhubung</span><button id="audio-toggle"></button><button id="push-toggle"></button></div>
+    <div class="alert-tools"><button class="today-orders">${icon('Pesanan')} Riwayat pesanan</button><span id="sync">Terhubung</span><button id="audio-toggle"></button><button id="push-toggle"></button></div>
    </div><div id="queue-tabs" aria-label="Filter pesanan"></div><div id="queue"></div>`
   updateControls()
   el('audio-toggle').onclick=()=>{
@@ -316,61 +316,86 @@ function orders(auto=false){
  for(const old of prev.values())old.remove()
 }
 
-function todayOrderText(rows,day,site){
+function recapOrders(rows,day,site,sites){
  const dateLabel=new Date(day*86400000).toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})
- const methods=new Map()
- let paid=0,cancelled=0,received=0
- const details=rows.map(o=>{
-  const time=new Date(o.created*1000).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+ const groups=new Map()
+ const counters=()=>({paid:0,cancelled:0,unpaid:0,received:0,methods:{Tunai:0,Transfer:0,QRIS:0},
+  units:{Kebab:0,Burger:0,Omelet:0,Roti:0},bread:{Biasa:0,Bandung:0,Bulat:0}})
+ const overall=counters()
+ for(const key of site==='all'?sites:[site])groups.set(key,counters())
+ const details=[]
+ for(const o of rows){
+  if(!groups.has(o.branch))groups.set(o.branch,counters())
   const sum=o.total+(o.fee||0)+(o.pay_code||0)
-  const status=o.state==='Batal'?'Batal':o.paid?'Lunas':'Belum lunas'
-  if(o.state==='Batal')cancelled++
-  else if(o.paid){
-   paid++
-   received+=sum
-   const method=o.method||'Lainnya'
-   methods.set(method,(methods.get(method)||0)+sum)
+  for(const g of [groups.get(o.branch),overall]){
+   if(o.state==='Batal'){g.cancelled++;continue}
+   if(!o.paid){g.unpaid++;continue}
+   g.paid++
+   g.received+=sum
+   const method=['Tunai','Transfer','QRIS'].includes(o.method)?o.method:'Lainnya'
+   g.methods[method]=(g.methods[method]||0)+sum
+   for(const item of o.items){
+    const product=/^(Kebab|Burger|Omelet|Roti)\b/i.exec(item.name)?.[1]?.toLowerCase()
+    const kind=product?product[0].toUpperCase()+product.slice(1):'Lainnya'
+    g.units[kind]=(g.units[kind]||0)+item.n
+    if(kind==='Roti'){
+     const type=/Bandung/i.test(item.name)?'Bandung':/Bulat/i.test(item.name)?'Bulat':/Biasa|Classic/i.test(item.name)?'Biasa':'Lainnya'
+     g.bread[type]=(g.bread[type]||0)+item.n
+    }
+   }
   }
+  const time=new Date(o.created*1000).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
   const header='*KS-'+o.id+'* · '+time+' · '+(site==='all'?shortBranch(o.branch)+' · ':'')+(o.online?'Web':'Kasir')
   const items=o.items.map(i=>'• '+i.n+' × '+i.name+' · '+money(i.n*i.price)+(i.detail?'\n  '+i.detail:''))
   const charges=[]
   if(o.fee)charges.push('Ongkir '+money(o.fee))
   else if(o.fee===null&&o.online&&o.state!=='Batal')charges.push('Ongkir belum ditetapkan')
   if(o.pay_code)charges.push('Kode unik '+money(o.pay_code))
-  const state=o.state==='Batal'?'Batal':o.state+' · '+status+(o.method?' · '+o.method:'')
-  return [header,...items,...charges,money(sum)+' · '+state].join('\n')
- })
- return ['*Kebab Syabab · Riwayat pesanan*',site==='all'?'Semua gerobak':branches[site],dateLabel+' · WIB',
-  rows.length+' pesanan · '+paid+' lunas · '+(rows.length-paid-cancelled)+' belum lunas · '+cancelled+' batal',
-  ...Array.from(methods,([method,total])=>method+' '+money(total)),'*Total lunas '+money(received)+'*',
-  '',details.join('\n\n')].join('\n')
+  const state=o.state==='Batal'?'Batal':o.state+' · '+(o.paid?'Lunas':'Belum lunas')+(o.method?' · '+o.method:'')
+  details.push([header,...items,...charges,money(sum)+' · '+state].join('\n'))
+ }
+ function section(title,g){
+  const counts=obj=>Object.entries(obj).map(([key,n])=>key+' '+n).join(' · ')
+  return ['*'+title+'*',g.paid+' lunas · '+g.unpaid+' belum lunas · '+g.cancelled+' batal',
+   'Terjual (porsi)',counts(g.units),'Rincian roti · '+counts(g.bread),
+   ...Object.entries(g.methods).map(([key,value])=>key+' '+money(value)),
+   '*Total lunas '+money(g.received)+'*'].join('\n')
+ }
+ const blocks=['*Kebab Syabab · Rekap pesanan*\n'+dateLabel+' · WIB']
+ for(const [key,g] of groups)blocks.push(section(branches[key]||key,g))
+ if(site==='all'&&groups.size>1)blocks.push(section('Semua gerobak',overall))
+ return {summary:blocks.join('\n\n'),details:details.join('\n\n')}
 }
 
 function openTodayOrders(){
- run(async()=>{
-  const site=branch,rows=[]
-  let day,before
-  do{
-   const page=await api('orderHistory',{branch:site,day,before})
-   rows.push(...page.rows)
-   day=page.day
-   before=page.before
-  }while(before)
-  if(!rows.length)return notify('Belum ada pesanan hari ini.','info')
-  const text=todayOrderText(rows.reverse(),day,site)
-  const sheet=document.createElement('dialog')
-  sheet.id='today-orders'
-  sheet.setAttribute('aria-labelledby','today-title')
-  sheet.innerHTML='<div class="row"><h3 id="today-title">Riwayat hari ini</h3><button class="circle" aria-label="Tutup riwayat">×</button></div>'+
-   '<p>Semua status pesanan kasir dan website. Hanya pembayaran lunas yang dijumlahkan.</p>'+
-   '<textarea aria-label="Riwayat untuk WhatsApp" readonly></textarea><small role="status"></small>'+
-   '<div class="today-actions"><button>Salin riwayat</button><a class="primary" target="_blank" rel="noopener noreferrer">Buka WhatsApp</a></div>'
-  sheet.querySelector('textarea').value=text
-  const info=sheet.querySelector('small'),wa=sheet.querySelector('a')
+ if(busy||el('today-orders'))return
+ const site=branch,sites=data.carts.map(c=>c.branch)
+ const sheet=document.createElement('dialog')
+ sheet.id='today-orders'
+ sheet.setAttribute('aria-labelledby','today-title')
+ sheet.innerHTML='<div class="row"><h3 id="today-title">Riwayat pesanan</h3><button class="circle" aria-label="Tutup riwayat">×</button></div>'+
+  '<div class="history-date"><label>Tanggal (WIB)<input type="date" id="history-date" required disabled></label><button id="history-now">Hari ini</button></div>'+
+  '<div class="history-modes" role="group" aria-label="Isi laporan"><button aria-pressed="true">Rekap</button><button aria-pressed="false">Rekap + rincian</button></div>'+
+  '<textarea aria-label="Riwayat untuk WhatsApp" readonly></textarea><small role="status"></small>'+
+  '<div class="today-actions"><button>Salin rekap</button><a class="primary" target="_blank" rel="noopener noreferrer">Buka WhatsApp</a></div>'
+ const dateField=sheet.querySelector('input'),field=sheet.querySelector('textarea')
+ const info=sheet.querySelector('small'),wa=sheet.querySelector('a'),copy=sheet.querySelector('.today-actions button')
+ const modes=sheet.querySelectorAll('.history-modes button')
+ let current,version=0,full=false
+ function preview(){
+  const text=current?current.summary+(full&&current.details?'\n\n*Rincian pesanan*\n'+current.details:''):''
+  field.value=text
+  field.scrollTop=0
+  copy.textContent=full?'Salin riwayat':'Salin rekap'
+  copy.disabled=!text
+  wa.removeAttribute('href')
+  wa.onclick=null
+  wa.setAttribute('aria-disabled',String(!text))
+  wa.textContent='Buka WhatsApp'
+  if(!text)return
   const short=encodeURIComponent(text).length<1800
-  // Long reports stay intact even when the device cannot open a long prefilled link.
   wa.href=short?'https://wa.me/?text='+encodeURIComponent(text):'https://web.whatsapp.com/'
-  info.textContent=short?'Pilih kontak atau grup di WhatsApp.':'Riwayat panjang. Salin dulu, lalu tempel di WhatsApp.'
+  info.textContent=!current.details?'Tidak ada pesanan pada tanggal ini.':short?'Hanya pesanan lunas yang dihitung.':'Salin laporan lengkap, lalu tempel di WhatsApp.'
   if(!short&&navigator.share){
    wa.textContent='Bagikan'
    info.textContent='Pilih Bagikan, lalu pilih WhatsApp dan penerima.'
@@ -380,21 +405,57 @@ function openTodayOrders(){
     catch(err){if(err.name!=='AbortError')info.textContent='Salin riwayat, lalu tempel di WhatsApp.'}
    }
   }
-  const [close,copy]=sheet.querySelectorAll('button')
-  copy.onclick=async()=>{
-   try{
-    await navigator.clipboard.writeText(text)
-    info.textContent='Riwayat disalin. Tempel di kontak atau grup WhatsApp pilihanmu.'
-   }catch{
-    const field=sheet.querySelector('textarea')
-    field.focus()
-    field.select()
-    info.textContent='Teks dipilih. Gunakan perintah Salin di perangkatmu.'
-   }
-  }
-  close.onclick=()=>sheet.close()
-  sheet.onclose=()=>sheet.remove()
-  el('team').append(sheet)
-  sheet.showModal()
+ }
+ const iso=day=>new Date(day*86400000).toISOString().slice(0,10)
+ async function loadDay(day){
+  const request=++version
+  current=null
+  preview()
+  info.textContent='Memuat pesanan…'
+  const rows=[]
+  let before
+  try{
+   do{
+    const page=await api('orderHistory',{branch:site,day,before})
+    if(request!==version||!sheet.open)return
+    dateField.max=iso(page.today)
+    dateField.value=iso(page.day)
+    dateField.disabled=false
+    rows.push(...page.rows)
+    day=page.day
+    before=page.before
+   }while(before)
+   current=recapOrders(rows.reverse(),day,site,sites)
+   preview()
+  }catch(error){if(request===version)info.textContent=error.message}
+ }
+ dateField.onchange=()=>{
+  if(!dateField.validity.valid){
+   version++
+   current=null
+   preview()
+   info.textContent='Pilih tanggal hingga hari ini.'
+  }else loadDay(dateField.valueAsNumber/86400000)
+ }
+ sheet.querySelector('#history-now').onclick=()=>loadDay()
+ modes.forEach((btn,i)=>btn.onclick=()=>{
+  full=!!i
+  modes.forEach(b=>b.setAttribute('aria-pressed',String(b===btn)))
+  preview()
  })
+ copy.onclick=async()=>{
+  try{
+   await navigator.clipboard.writeText(field.value)
+   info.textContent='Tersalin. Tempel di kontak atau grup WhatsApp pilihanmu.'
+  }catch{
+   field.focus()
+   field.select()
+   info.textContent='Teks dipilih. Gunakan perintah Salin di perangkatmu.'
+  }
+ }
+ sheet.querySelector('.circle').onclick=()=>sheet.close()
+ sheet.onclose=()=>sheet.remove()
+ el('team').append(sheet)
+ sheet.showModal()
+ loadDay()
 }

@@ -246,3 +246,15 @@ body:has(#manage-bill[open]){overflow:hidden}
  #team #bill-tools button{padding-inline:8px}
  .manage-body{padding:16px}
 }
+
+#team #pay-method{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+#team #pay-method button{padding-inline:3px;font-size:14px;min-width:0;min-height:44px}
+#qris-panel:not([hidden]),#team #qr-viewer[open]{display:grid;place-items:center;text-align:center;gap:8px}
+#qris-panel{padding:8px 0 16px;font-size:14px}
+#team #zoom-qr{padding:0;overflow:hidden;background:white;border-radius:16px;cursor:zoom-in}
+#pos-qr{display:block;width:min(216px,60vw);height:auto}
+#team #qr-hint{font-size:13px;color:#52675e}
+#team #qr-viewer[open]{width:min(100%,480px);padding:20px;background:white}
+#qr-viewer strong{color:var(--deep);font-size:28px}
+#qr-viewer img{width:min(78vw,370px,55dvh);height:auto}
+#team #qr-viewer button{width:100%}

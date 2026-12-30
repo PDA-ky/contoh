@@ -1,3 +1,4 @@
+import jsQR from 'jsqr'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import {onRequest} from '../functions/api/[action].js'
@@ -49,6 +50,18 @@ try{
  const openingId=db.prepare('SELECT max(id) id FROM reports WHERE branch=?').get(branch).id
  const stock=Object.fromEntries(keys.map(k=>[k,30]))
  assert.equal((await api('stock',{branch,kind:'Buka',openingId,stock,shortOpening:true,mold:'-'})).status,200)
+ const today=Math.floor((Date.now()/1000+25200)/86400)
+ const yesterday=(today-1)*86400-25200
+ const insert=db.prepare('INSERT INTO orders(branch,created,source,items,total,fee,pay_code,state,paid,method) VALUES (?,?,?,?,?,?,?,?,?,?)')
+ const fixture=(site,method,kind,n,paid=1,state='Selesai',extra=0)=>insert.run(site,yesterday,extra?'Web':'Kasir',JSON.stringify([{name:kind,price:12000,n}]),12000*n,extra,extra?112:0,state,paid,method)
+ fixture(branch,'Tunai','Kebab Kecil',3)
+ fixture(branch,'QRIS','Roti Biasa Mix',1,1,'Selesai',5000)
+ fixture(branch,'Transfer','Roti Bandung',2)
+ fixture(branch,'Tunai','Burger',9,1,'Batal')
+ fixture(branch,'QRIS','Omelet',7,0,'Baru')
+ fixture('aphen','QRIS','Omelet Abon',2)
+ fixture('aphen','Transfer','Roti Bulat',1)
+ fixture('aphen','Tunai','Burger Telur',2)
  for(const width of [320,390,1366]){
   p=await browser.newPage()
   p.setDefaultTimeout(4500)
@@ -143,8 +156,94 @@ try{
   assert.equal(JSON.parse(rows[0].items)[0].note,'Potong dua')
   assert.match(rows[0].items,/Pedas/)
   assert.equal(await p.locator('[data-bill]').count(),1)
+  // No real payment or WhatsApp traffic. Decode the actual QR image in the register.
+  await click('[data-food=kebab]')
+  await click('#add-food')
+  await click('[data-payment=QRIS]')
+  async function verifyQR(amount,selector='#pos-qr'){
+   const {pixels,size}=await p.locator(selector).evaluate(async img=>{
+    await img.decode()
+    const canvas=document.createElement('canvas')
+    canvas.width=canvas.height=img.naturalWidth/2
+    const ctx=canvas.getContext('2d'),n=canvas.width
+    ctx.drawImage(img,0,0,n,n)
+    const data=ctx.getImageData(0,0,n,n).data
+    let raw=''
+    for(let i=0;i<data.length;i+=8192)raw+=String.fromCharCode(...data.subarray(i,i+8192))
+    return {pixels:btoa(raw),size:n}
+   })
+   const payload=jsQR(new Uint8ClampedArray(Buffer.from(pixels,'base64')),size,size).data
+   assert(payload.startsWith('000201010212'))
+   assert(payload.includes('53033605405'+amount+'5802ID'))
+   assert(payload.includes('ID1026614146748'))
+   assert(payload.includes('Paham Digital Agency'))
+  }
+  await verifyQR(12000)
+  await click('#lines [data-step="1"]')
+  await verifyQR(24000)
+  await click('#zoom-qr')
+  assert.equal(await p.innerText('#qr-viewer strong'),'Rp24.000')
+  await click('#qr-viewer button')
+  await click('#split-bill')
+  await click(plus)
+  await click('[data-apply]')
+  await click('#open-bills button')
+  await verifyQR(12000)
+  await click('#pay')
+  await p.getByText('Periksa lagi',{exact:true}).click()
+  assert.equal(count(),before+3)
+  await click('#pay')
+  await p.getByText('Dana sudah masuk',{exact:true}).click()
+  assert.match(await p.innerText('#custom .done'),/QRIS · Lunas/)
+  await click('#custom .done button')
+  assert.equal(count(),before+4)
+  async function openReport(){
+   await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async t=>{window.copied=t}}}))
+   await click('.today-orders')
+   await p.waitForSelector('#history-date:enabled')
+   await p.fill('#history-date',new Date((today-1)*86400000).toISOString().slice(0,10))
+   await p.waitForFunction(()=>document.querySelector('#today-orders textarea').value.includes('Rp17.112'))
+   await noOverflow()
+   await click('.today-actions button')
+   return p.evaluate(()=>window.copied)
+  }
+  const local=await openReport()
+  assert.match(local,/Kebab 3 · Burger 0 · Omelet 0 · Roti 3/)
+  assert.match(local,/Tunai Rp36.000\nTransfer Rp24.000\nQRIS Rp17.112/)
+  assert.match(local,/Total lunas Rp77.112/)
+  assert(!local.includes('Alphen'))
+  assert.equal(decodeURIComponent((await p.getAttribute('#today-orders a','href')).split('text=')[1]),local)
+  await click('.history-modes button:nth-child(2)')
+  assert.match(await p.inputValue('#today-orders textarea'),/Rincian pesanan/)
+  await p.fill('#history-date',new Date((today-3)*86400000).toISOString().slice(0,10))
+  await p.waitForFunction(()=>document.querySelector('#today-orders textarea').value.includes('Total lunas Rp0'))
+  await click('#history-now')
+  await p.waitForFunction(()=>document.querySelector('#today-orders textarea').value.includes('KS-'))
+  await p.keyboard.press('Escape')
+  p.once('dialog',d=>d.accept())
+  await p.reload()
+  await p.waitForSelector('.overview')
+  await click('nav [data-page=Pesanan]')
+  const all=await openReport()
+  assert.match(all,/Kebab 0 · Burger 2 · Omelet 2 · Roti 1/)
+  assert.match(all,/Total lunas Rp137.112/)
+  await p.keyboard.press('Escape')
+  if(width===1366){
+   const req=await api('orders',{id:crypto.randomUUID(),branch,items:{'kebab-kecil':1},name:'Uji',phone:'081234567890',service:'pickup'})
+   assert.equal(req.status,200)
+   const sale=await req.json(),id=Number(sale.number.slice(3))
+   const accepted=await api('status',{branch,id,before:'Baru',state:'Diterima'})
+   assert.equal(accepted.status,200)
+   const qr=db.prepare('SELECT total+fee+pay_code AS amount FROM orders WHERE id=?').get(id)
+   assert(qr.amount>12000)
+   await p.goto(origin+'/bayar#'+sale.key)
+   await p.waitForSelector('#qr:visible')
+   await verifyQR(qr.amount,'#qr')
+   assert.equal(await p.getAttribute('#save-qr','href'),await p.getAttribute('#qr','src'))
+   console.log('OK online QRIS matches quote with unique code')
+  }
   assert.deepEqual(errors,[])
-  console.log('OK split bills, draft switching, receipt isolation, cash and transfer',width)
+  console.log('OK split bills, cash, transfer, dynamic QRIS, date and WhatsApp recap',width)
   await p.close()
  }
 }catch(e){console.error((await p?.locator('body').innerText())?.slice(-430));throw e}

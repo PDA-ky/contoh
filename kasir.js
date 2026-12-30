@@ -30,6 +30,12 @@ function pos(){
    <div id="pay-method" role="group" aria-label="Metode pembayaran">
     <button data-payment="Tunai" aria-pressed="true">Tunai</button>
     <button data-payment="Transfer" aria-pressed="false">Transfer</button>
+    <button data-payment="QRIS" aria-pressed="false">QRIS</button>
+   </div>
+   <div id="qris-panel" hidden>
+    <button id="zoom-qr" aria-label="Perbesar QRIS"><img id="pos-qr" alt="Kode QRIS pembayaran"></button>
+    <b>Paham Digital Agency, Digital &amp; Kreatif</b>
+    <small role="status" id="qr-hint"></small>
    </div>
    <div id="proof-panel" hidden>
     <b>Bukti transfer</b>
@@ -67,6 +73,44 @@ function pos(){
   zoom.hidden=true
   preview.removeAttribute('src')
   hint.textContent='Foto bukti atau pilih dari galeri setelah memeriksa dana masuk.'
+ }
+ const qrPanel=el('qris-panel'),qrImage=el('pos-qr'),qrHint=el('qr-hint')
+ let qrAmount=0
+ function renderQR(ready){
+  qrPanel.hidden=method!=='QRIS'
+  if(qrPanel.hidden||!ready){
+   qrAmount=0
+   qrImage.removeAttribute('src')
+   el('zoom-qr').hidden=true
+   qrHint.textContent=total?'Periksa stok dan status gerobak.':'Tambahkan menu untuk menampilkan QRIS.'
+   if(el('qr-viewer')?.open)el('qr-viewer').close()
+   return
+  }
+  if(qrAmount===total)return
+  try{
+   qrImage.src=qrisImage(total)
+   qrImage.alt='QRIS senilai '+money(total)
+   el('zoom-qr').hidden=false
+   qrAmount=total
+   qrHint.textContent='Pindai untuk membayar '+money(total)+'. Ketuk kode untuk memperbesar.'
+  }catch{
+   qrAmount=0
+   qrImage.removeAttribute('src')
+   el('zoom-qr').hidden=true
+   qrHint.textContent='QRIS belum tersedia. Muat ulang atau pilih metode lain.'
+  }
+ }
+ el('zoom-qr').onclick=()=>{
+  if(!qrAmount||qrAmount!==total)return
+  const viewer=document.createElement('dialog')
+  viewer.id='qr-viewer'
+  viewer.setAttribute('aria-label','Pembayaran QRIS')
+  viewer.innerHTML='<b>Paham Digital Agency, Digital &amp; Kreatif</b><strong>'+money(total)+'</strong><img alt="QRIS pembayaran"><button>Tutup</button>'
+  viewer.querySelector('img').src=qrImage.src
+  viewer.querySelector('button').onclick=()=>viewer.close()
+  viewer.onclose=()=>viewer.remove()
+  el('team').append(viewer)
+  viewer.showModal()
  }
  function setPayment(value){
   method=value
@@ -119,7 +163,7 @@ function pos(){
    '<span class="state '+(opened?'Selesai':'Batal')+'">'+(opened?'Buka':'Tutup')+'</span>'+(opened?'':'<button data-page="Stok">Lihat stok</button>')
   const history=document.createElement('button')
   history.className='today-orders'
-  history.innerHTML=icon('Pesanan')+' Riwayat hari ini'
+  history.innerHTML=icon('Pesanan')+' Riwayat pesanan'
   history.onclick=openTodayOrders
   outlets.append(history)
   for(const btn of el('products').children){
@@ -145,9 +189,11 @@ function pos(){
   paid=Number(cash.value.replace(/\D/g,''))
   const short=paid<total
   const missing=opened&&stockShortage(cart,inventory()?.remaining||{})
-  pay.disabled=!total||(method==='Transfer'?!proof:short)||!opened||!!missing
+  const ready=total>0&&opened&&!missing
+  renderQR(ready)
+  pay.disabled=!ready||(method==='QRIS'?qrAmount!==total:method==='Transfer'?!proof:short)
   for(const id of ['take-proof','pick-proof'])el(id).disabled=!total||!opened
-  pay.lastChild.textContent=missing?' Stok kurang · '+missing:method==='Transfer'?' Periksa transfer':' Catat pembayaran'
+  pay.lastChild.textContent=missing?' Stok kurang · '+missing:method==='QRIS'?' Konfirmasi QRIS':method==='Transfer'?' Periksa transfer':' Catat pembayaran'
   el('change').classList.toggle('short',short&&!!paid)
   el('change').innerHTML='<span>'+(paid&&short?'Kekurangan':'Kembalian')+'</span><b>'+money(total&&paid?Math.abs(paid-total):0)+'</b>'
   for(const b of el('denoms').children)b.setAttribute('aria-pressed',paid===Number(b.dataset.value)&&paid>0)
@@ -490,24 +536,26 @@ function pos(){
   dialog.showModal()
  }
  pay.onclick=()=>run(async()=>{
-  const transfer=method==='Transfer'
-  if(pay.disabled||!opened||!total||(transfer?!proof:paid<total))return
+  const transfer=method==='Transfer',qris=method==='QRIS'
+  if(pay.disabled||!opened||!total||(qris?qrAmount!==total:transfer?!proof:paid<total))return
   const back=paid-total,paidAtSale=paid
-  if(transfer){
+  if(qris){
+   if(!await syababUI.confirm({type:'warning',title:'Pembayaran QRIS diterima?',message:active.name+' · '+branches[branch]+' · '+money(total)+'\nPastikan transaksi ini berhasil di riwayat QRIS Paham Digital Agency dan belum dicatat sebelumnya.',confirmText:'Dana sudah masuk',cancelText:'Periksa lagi'}))return
+  }else if(transfer){
    if(!await syababUI.confirm({type:'warning',title:'Dana sudah masuk?',message:active.name+' · '+branches[branch]+' · '+money(total)+'\nPeriksa mutasi rekening penerima. Foto bukti saja belum memastikan pembayaran.',confirmText:'Dana sudah masuk',cancelText:'Periksa lagi'}))return
   }else if(!await syababUI.confirm({type:'warning',title:'Konfirmasi pembayaran tunai',message:active.name+' · '+branches[branch]+'\nTotal '+money(total)+'\nTunai '+money(paid)+'\nKembalian '+money(back)+'\n\nPembayaran sudah diterima?',confirmText:'Pembayaran diterima',cancelText:'Periksa lagi'}))return
   receipt||=crypto.randomUUID()
   register.inert=true
   try{
    const photo=proof,name=active.name
-   const result=await api('pos',{items:cart,branch,id:receipt,name,method,...(transfer?{confirmed:true,confirmedTotal:total,proof:photo}:{})})
+   const result=await api('pos',{items:cart,branch,id:receipt,name,method,...(transfer||qris?{confirmed:true,confirmedTotal:total}:{}),...(transfer?{proof:photo}:{})})
    retireBill()
    if(transfer){
     showTransferReceipt(result.number,branch,result.total,photo)
     await refresh(true)
     return
    }
-   dialog.innerHTML='<div class="done"><h3>'+safe(result.number+' · '+name)+' tersimpan</h3><p>Tunai '+money(paidAtSale)+' · Total '+money(result.total)+'</p><b>Kembalian '+money(back)+'</b><button class="primary">Transaksi berikutnya</button></div>'
+   dialog.innerHTML='<div class="done"><h3>'+safe(result.number+' · '+name)+' tersimpan</h3>'+(qris?'<p>QRIS · Lunas</p><b>'+money(result.total)+'</b>':'<p>Tunai '+money(paidAtSale)+' · Total '+money(result.total)+'</p><b>Kembalian '+money(back)+'</b>')+'<button class="primary">Transaksi berikutnya</button></div>'
    dialog.onclick=()=>{closeSheet();scrollToPart('register')}
    dialog.showModal()
    await refresh(true)

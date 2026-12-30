@@ -644,9 +644,9 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   if(!pos)await throttle(25)
   const method=pos?(d.method??'Tunai'):'QRIS'
   const transfer=method==='Transfer'
-  if(pos)check(['Tunai','Transfer'].includes(method),'Metode kasir tidak valid.')
+  if(pos)check(['Tunai','Transfer','QRIS'].includes(method),'Metode kasir tidak valid.')
+  if(pos&&method!=='Tunai')check(d.confirmed===true,'Periksa dana masuk sebelum mencatat pembayaran.')
   if(transfer){
-   check(d.confirmed===true,'Periksa dana masuk sebelum mencatat transfer.')
    check(validProof(d.proof)&&d.proof.startsWith('data:image/jpeg;base64,'),'Lampirkan foto bukti transfer yang valid.')
   }
   check(typeof d.id==='string'&&/^[a-f0-9-]{32,40}$/.test(d.id))
@@ -666,7 +666,7 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   const name=String(d.name||'').trim().slice(0,60)
   const address=String(d.address||'').trim().slice(0,400)
   check(pos||(name&&/^(?:\+62|62|0)8[0-9]{7,11}$/.test(d.phone)&&['pickup','delivery'].includes(d.service)&&(d.service!=='delivery'||address.length>=5)))
-  if(transfer)check(d.confirmedTotal===total,'Total berubah. Periksa kembali nominal transfer.',409)
+  if(pos&&method!=='Tunai')check(d.confirmedTotal===total,'Total berubah. Periksa kembali nominal pembayaran.',409)
   const ticket=(pos?'pos':'web')+d.id
   const existing=await stmt('SELECT id FROM orders WHERE ticket=? AND branch=?',ticket,b).first()
   if(!existing){
@@ -705,8 +705,9 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
  }
  if(action==='orderHistory'){
   // Scope by creation date in WIB, independent of the live queue limit and status filter.
-  const day=wibDay(now),start=day*86400-25200
-  check(d.day===undefined||d.day===day,'Tanggal sudah berubah. Buka kembali riwayat hari ini.',409)
+  const today=wibDay(now),day=d.day===undefined?today:d.day
+  check(Number.isSafeInteger(day)&&day>=0&&day<=today,'Pilih tanggal hingga hari ini.')
+  const start=day*86400-25200
   const before=d.before??Number.MAX_SAFE_INTEGER
   check(Number.isSafeInteger(before)&&before>0)
   const rows=await list(`SELECT id,branch,created,source='Web' AS online,items,state,paid,method,total,fee,pay_code
@@ -714,7 +715,7 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
     b,b,start,start+86400,before)
   const more=rows.length>50
   if(more)rows.pop()
-  return reply({day,before:more?rows[rows.length-1].id:null,rows:rows.map(o=>({...o,
+  return reply({day,today,before:more?rows[rows.length-1].id:null,rows:rows.map(o=>({...o,
    items:JSON.parse(o.items).map(({name,n,price,detail})=>({name,n,price,detail}))}))})
  }
  if(action==='data'){

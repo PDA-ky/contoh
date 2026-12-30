@@ -180,9 +180,14 @@ assert.equal((await call('transferProof',lookup,'finance')).proof,transfer.proof
 assert.match(db.prepare('SELECT items FROM orders WHERE id=?').get(lookup.id).items,/Sangat pedas/)
 await call('pos',{branch,id:crypto.randomUUID(),items:{'kebab-kecil~daging.merah!tidak':1}},'harun')
 await call('orders',{branch,id:crypto.randomUUID(),name:'Uji',phone:'081234567890',service:'pickup',items:{'omelet-abon~abon.merah.pedas.mayo!sedang':1}})
+const counterQR={branch,id:crypto.randomUUID(),items:{'kebab-kecil':2},method:'QRIS',confirmedTotal:24000,confirmed:true}
+await call('pos',{...counterQR,confirmed:false},'harun',400)
+await call('pos',{...counterQR,confirmedTotal:12000},'harun',409)
+const qrSale=await call('pos',counterQR,'harun')
+assert.equal((await call('pos',counterQR,'harun')).number,qrSale.number)
 await call('stock',{branch,kind:'Tutup',stock:initial,openingId:shift,finance:{actualCash:12000,nextChange:0,varianceNote:''}})
 const totals=JSON.parse(db.prepare('SELECT summary FROM shift_finance WHERE opening_id=?').get(shift).summary)
-for(const [k,v] of Object.entries({sales:24000,cashSales:12000,qrisSales:0,transferSales:12000,expectedCash:12000,difference:0}))assert.equal(totals[k],v,k)
+for(const [k,v] of Object.entries({sales:48000,cashSales:12000,qrisSales:24000,transferSales:12000,expectedCash:12000,difference:0}))assert.equal(totals[k],v,k)
 console.log('OK: manual transfer, scoped photo, retry, sauce validation, web order and cash separation')
 
 // The daily WhatsApp export must not depend on the live queue's 150-row window.
@@ -210,3 +215,10 @@ do{
 assert(expected.every(id=>found.has(id)))
 assert(!found.has(yesterday)&&!found.has(other))
 console.log('OK: paginated history, WIB midnight, private fields, per-branch permissions')
+
+const previousDay=await call('orderHistory',{branch,day:dayId-1},'harun')
+assert(previousDay.rows.some(row=>row.id===yesterday))
+assert(previousDay.rows.every(row=>row.created>=boundary-86400&&row.created<boundary&&row.branch===branch))
+for(const day of [dayId+1,-1,dayId-0.5,null,'2026-12-01'])await call('orderHistory',{branch,day},'harun',400)
+await call('orderHistory',{branch:'all',day:dayId-1},'harun',403)
+console.log('OK: prior dates, invalid dates, QRIS amount, confirmation, idempotency and cash separation')
