@@ -6,12 +6,12 @@ if('serviceWorker' in navigator){
  navigator.serviceWorker.register('/team-sw.js',{scope:'/dashboard',updateViaCache:'none'})
   .then(()=>navigator.serviceWorker.ready).then(reg=>{registration=reg}).catch(()=>{})
  navigator.serviceWorker.addEventListener('message',async e=>{
-  if(e.data==='incoming')checkAlerts()
+  if(e.data==='incoming'||e.data==='wage-notice')checkAlerts()
   if(e.data==='finance-notice'&&me?.branch==='finance'){
    notify('Ada laporan tutup gerobak yang perlu diperiksa.')
    if(page==='Keuangan'&&!busy)refresh(true).catch(()=>{})
   }
-  if(e.data==='show-finance'&&me?.branch==='finance'&&!busy&&await leave())run(()=>go('Keuangan'))
+  if(e.data==='show-finance'&&me&&!me.initial&&!busy&&await leave())run(()=>go('Keuangan'))
   if(e.data==='show-orders'&&me&&!me.initial&&!busy&&await leave()){
    orderFilter='Aktif'
    if(['all','finance'].includes(me.branch))branch=filter.value='all'
@@ -105,11 +105,28 @@ function startAlerts(){
  }
  tick()
 }
+function showWage(w){
+ const box=el('wage-notice')
+ if(!w){box.hidden=true;delete box.dataset.notice;return}
+ if(box.dataset.notice===String(w.id))return
+ box.dataset.notice=w.id
+ const title='Gaji Anda '+money(w.amount)
+ const description=w.choice==='Simpan'?'Gaji disimpan. Uang tetap di kas dan saldo bisa dicairkan melalui Bang Sukian.':'Gaji tercatat diambil dari kas.'
+ box.innerHTML=icon('Keuangan')+'<div><small>'+safe(shortBranch(w.branch))+' · '+date(w.created)+'</small><b>'+title+'</b><span>'+description+'</span></div><button type="button">Sudah dibaca</button>'
+ box.hidden=false
+ box.querySelector('button').onclick=()=>run(async()=>{
+  const pending=await api('notifications',{read:w.id})
+  showWage(pending.find(n=>n.kind==='Gaji'))
+ })
+ if(!document.hidden){notify(title+' · '+w.choice);chime()}
+}
 async function checkAlerts(){
  if(!listening||polling||!me||me.initial)return
  polling=true
  try{
-  const events=await api('alerts',{after:lastWeb})
+  const result=await api('alerts',{after:lastWeb,wage:me.branch!=='finance'})
+  const events=Array.isArray(result)?result:result.orders
+  if(!Array.isArray(result))showWage(result.wage)
   if(el('sync')){el('sync').textContent='Terhubung';el('sync').classList.remove('offline')}
   if(!events.length)return
   lastWeb=events.at(-1).id

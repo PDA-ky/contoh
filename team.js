@@ -321,10 +321,20 @@ function report(r){
   if(last!==group)text+='\n*'+group+'*\n'
   last=group
   text+=label+': '+v+'\n'
-  if(v==='0'||v==='Beli'||v==='Habis'||v==='Habis total')needed.push(label)
+  if(group!=='Pemeriksaan'&&['0','Beli','Habis','Habis total'].includes(v))needed.push(group==='Tortila'?'Tortila '+label:label)
  }
  const detail=r.detail?JSON.parse(r.detail):null
  if(detail?.openingAt)text+='\nBuka: '+date(detail.openingAt)+'\nTutup: '+date(r.created)+'\n'
+ if(detail?.finance){
+  const t=detail.finance
+  text+='\n*Pengeluaran*\n'
+  for(const x of detail.expenses||[])text+=x.name+(x.source==='Kas'?'':' ('+x.source+')')+' · '+money(x.amount)+'\n'
+  text+='Total pengeluaran · '+money(t.cashExpenses+t.otherExpenses)+'\n\n*Gaji*\n'
+  for(const w of detail.wages||[])text+=w.name+' · '+(w.choice==='Simpan'?'Rp0 diambil ('+money(w.amount)+' disimpan)':money(w.amount)+' diambil')+'\n'
+  if(detail.payrollWarning)text+='Menunggu pemeriksaan gaji\n'
+  text+='Gaji dibayar · '+money(t.salaryPaidCash+t.salaryPaidOther)+'\nGaji disimpan · '+money(t.salarySaved)+'\n'
+  text+='\n*Uang pecah* · '+money(t.nextChange)+'\n*Uang laku* · '+money(t.sales)+'\n*Setoran tunai* · '+money(t.deposit)+'\n'
+ }
  if(detail?.sales?.length)text+='\n*Penjualan*\n'+detail.sales.map(s=>s.method+': '+s.count+' transaksi · '+money(s.total)).join('\n')+'\n'
  text+='\n*Perlu dibeli*\n'+([...new Set(needed)].join(', ')||'Tidak ada')+'\n'
  return text

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {runInNewContext} from 'node:vm'
 import {readFileSync} from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import {onRequest} from '../functions/api/[action].js'
@@ -53,7 +54,7 @@ const report=db.prepare("SELECT detail FROM reports WHERE branch=? AND kind='Tut
 assert.equal(JSON.parse(report.detail).finance.deposit,370000)
 assert.equal(db.prepare('SELECT amount,paid FROM salary_entries WHERE opening_id=?').get(open.id).paid,90000)
 assert.equal(db.prepare('SELECT status FROM shift_finance WHERE opening_id=?').get(open.id).status,'Menunggu pemeriksaan')
-assert.equal(db.prepare('SELECT count(*) n FROM team_notifications WHERE opening_id=?').get(open.id).n,1)
+assert.equal(db.prepare('SELECT count(*) n FROM team_notifications WHERE kind=\'Tutup\' AND opening_id=?').get(open.id).n,1)
 await call('stock',close,'boss',409)
 await call('finance',{branch,op:'review',openingId:open.id},'finance')
 assert.equal(db.prepare('SELECT status FROM shift_finance WHERE opening_id=?').get(open.id).status,'Selesai')
@@ -94,3 +95,66 @@ await call('finance',{branch,op:'verifyPayroll',openingId:third,reason:'Ulangi v
 assert.equal(JSON.parse(db.prepare('SELECT summary FROM shift_finance WHERE opening_id=?').get(third).summary).salarySaved,90000)
 await call('finance',{branch,op:'review',openingId:third},'finance')
 console.log('OK: catalog IDs, branch archive, access, opening cash, expenses, wage, cash difference, saved wage, payout and review')
+
+// Short opening, itemized expenses, two workers taking different payment options.
+db.prepare("UPDATE users SET name='Jasman' WHERE email='kholid'").run()
+await call('openCart',{branch,openingCash:50000,changeSource:'Uang pecah'})
+const id=db.prepare('SELECT max(id) id FROM reports WHERE branch=?').get(branch).id
+const counts=Object.fromEntries(me.openingKeys.map((key,i)=>[key,[9,10,2,20,20,20,0,15][i]]))
+const short={branch,kind:'Buka',shortOpening:true,openingId:id,stock:counts,mold:'-'}
+await call('stock',{...short,stock:{...counts,'Protein · Telur':''}},'harun',400)
+await call('stock',short,'harun')
+const savedOpening=JSON.parse(db.prepare('SELECT stock FROM reports WHERE id=?').get(id).stock)
+assert.equal(savedOpening.length,9)
+assert.deepEqual(savedOpening.at(-1),['Pemeriksaan · Roti yang berjamur','-'])
+const testBasket={branch,items:{'bandung-beri/beri~putih':1},id:crypto.randomUUID(),name:'Tes',service:'pickup',phone:'081234567890'}
+const reserved=await call('orders',testBasket)
+await call('status',{branch,id:Number(reserved.number.slice(3)),before:'Baru',state:'Batal'})
+await call('pos',{branch,id:crypto.randomUUID(),items:{'burger-daging-abon':1}},'harun',409)
+for(const email of ['harun','kholid']){
+ const event=db.prepare('INSERT INTO attendance(email,branch,opening_id,arrived,departed) VALUES(?,?,?,unixepoch(),unixepoch())').run(email,branch,id)
+ for(const kind of ['Masuk','Pulang'])db.prepare('INSERT INTO attendance_photos VALUES(?,?,?)').run(event.lastInsertRowid,kind,'dummy')
+ await call('finance',{branch,op:'salaryChoice',choice:email==='harun'?'Ambil':'Simpan'},email)
+}
+for(const [name,amount] of [['Srikaya dan meses',46000],['Telur',28000],['Mayones',25000],['Air',6000]]){
+ const entry={branch,op:'expense',openingId:id,id:crypto.randomUUID(),name,amount,source:'Kas'}
+ await call('finance',entry,'harun')
+ await call('finance',entry,'harun',409)
+}
+db.prepare("INSERT INTO orders(ticket,branch,source,items,total,state,opening_id,method,paid) VALUES(?,?,'POS','[]',405000,'Selesai',?,'Tunai',1)").run(crypto.randomUUID(),branch,id)
+const finish={branch,kind:'Tutup',stock:initial,openingId:id,finance:{actualCash:300000,nextChange:50000,varianceNote:''}}
+await call('stock',finish,'harun')
+await call('stock',finish,'harun',409)
+const closed=JSON.parse(db.prepare("SELECT detail FROM reports WHERE kind='Tutup' AND branch=? ORDER BY id DESC LIMIT 1").get(branch).detail)
+assert.equal(closed.expenses.length,4)
+for(const [k,v] of Object.entries({sales:405000,cashExpenses:105000,salaryTotal:100000,salaryPaidCash:50000,salarySaved:50000,expectedCash:300000,difference:0,deposit:250000,operatingResult:200000}))assert.equal(closed.finance[k],v,k)
+assert.deepEqual(closed.wages.find(w=>w.name==='Jasman'),{name:'Jasman',amount:50000,choice:'Simpan'})
+const harun=(await call('alerts',{after:0,wage:true},'harun')).wage
+assert.equal(harun.choice,'Ambil')
+assert.equal(harun.amount,50000)
+const jasman=await call('notifications',{read:harun.id},'kholid')
+assert.equal(jasman[0].choice,'Simpan')
+assert.equal(jasman[0].amount,50000)
+assert.equal(jasman.filter(w=>w.opening_id===id).length,1)
+assert.equal((await call('notifications',{},'harun'))[0].id,harun.id)
+assert.equal((await call('notifications',{read:harun.id},'harun')).some(w=>w.id===harun.id),false)
+assert.equal((await call('notifications',{},'finance')).some(w=>w.kind==='Gaji'),false)
+console.log('OK: eight counts, mold, web stock, itemized expenses, cash reconciliation and private salary alerts')
+
+// Exercise the web push handler without contacting real devices.
+const handlers={},shown=[]
+let unread=[{...jasman[0],created:Math.floor(Date.now()/1000)}]
+const registration={getNotifications:async()=>[],showNotification:async(title,options)=>shown.push({title,options})}
+runInNewContext(readFileSync('team-sw.js','utf8'),{
+ self:{registration,clients:{matchAll:async()=>[]},addEventListener:(type,fn)=>handlers[type]=fn},
+ fetch:async()=>({ok:true,json:async()=>unread})
+})
+const simulate=()=>handlers.push({waitUntil:task=>task})
+await simulate()
+assert.match(shown[0].title,/Rp50.000/)
+assert.match(shown[0].options.body,/tetap di kas/)
+assert.equal(shown[0].options.data.page,'Keuangan')
+unread=[]
+await simulate()
+assert.equal(shown[1].options.data.page,'Pesanan')
+console.log('OK: simulated salary and order push notifications')

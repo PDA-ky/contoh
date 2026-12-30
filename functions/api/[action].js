@@ -7,6 +7,14 @@ const materials={
 }
 materials.Tutup.Gas=['Gas Kompor','Gas Masak Daging Kebab']
 materials.Buka=materials.Tutup
+const openingKeys=['Roti · Burger','Roti · Bandung','Roti · Classic','Tortila · Mini','Tortila · Sedang','Tortila · Besar','Protein · Daging burger','Protein · Telur']
+const moldKey='Pemeriksaan · Roti yang berjamur'
+// Opening stock only counts unit-based items. Keep other available ingredients out of inventory_balance.
+function availableIngredients(entries,detail){
+ const assumed=detail?JSON.parse(detail).assumed||[]:[]
+ return Object.fromEntries([...assumed.map(key=>[key,true]),...entries.filter(([key])=>key!==moldKey).map(([key,value])=>
+  [key,/^\d+$/.test(value)?Number(value)>0:value==='Aman'||['Masih banyak','Setengah lagi','Sedikit lagi'].includes(value)])])
+}
 const statusItems=new Set(['Stok sisa · Kertas bungkus','Stok sisa · Plastik','Stok sisa · Sarung tangan','Stok sisa · Clink pembersih kaca','Stok sisa · Sabun cuci','Stok sisa · Mata pisau','Sayur · Selada','Sayur · Timun','Selai · Srikaya','Selai · Strawberry'])
 const conditionGroups=new Set(['Gas','Daging'])
 const targetKeys=Object.entries(materials.Tutup).flatMap(([g,items])=>items.map(k=>g+' · '+k))
@@ -106,20 +114,20 @@ function validProof(s){
 // even if the checklist is submitted later or the shift spans midnight.
 const wibDay=t=>Math.floor((t+25200)/86400)
 async function cartStatus(list,branch,now,publicOnly=false){
- const rows=await list(`SELECT c.branch,c.opened,s.opens,s.closes,bs.name,bs.location,bs.phone,r.id,r.created,r.stock,
+ const rows=await list(`SELECT c.branch,c.opened,s.opens,s.closes,bs.name,bs.location,bs.phone,r.id,r.created,r.stock,r.detail,
  (SELECT json_group_object(item,remaining) FROM inventory_balance WHERE opening_id=r.id) AS balances,
  (SELECT max(created) FROM reports WHERE branch=c.branch) AS changed
  FROM carts c JOIN branch_settings bs ON bs.id=c.branch AND bs.active=1 LEFT JOIN schedules s ON s.branch=c.branch
  LEFT JOIN reports r ON r.id=(SELECT id FROM reports WHERE branch=c.branch AND kind='Buka' ORDER BY id DESC LIMIT 1)
  WHERE c.branch=? OR ?='all' ORDER BY c.branch`,branch,branch)
- return rows.map(({branch,opened,opens,closes,name,location,phone,changed,id,created,stock,balances})=>{
+ return rows.map(({branch,opened,opens,closes,name,location,phone,changed,id,created,stock,detail,balances})=>{
   const today=!!id&&wibDay(created)===wibDay(now)
   const row={branch,name,location,phone,opened,opens,closes}
   if(!publicOnly)row.changed=changed
   if(!id||(!opened&&!today))return row
   const entries=JSON.parse(stock)
   const remaining=JSON.parse(balances)
-  const ingredients=Object.fromEntries(entries.map(([key,value])=>[key,/^\d+$/.test(value)?Number(value)>0:value==='Aman'||['Masih banyak','Setengah lagi','Sedikit lagi'].includes(value)]))
+  const ingredients=availableIngredients(entries,detail)
   const has=(g,k)=>remaining[g+' · '+k]>0
   const egg=has('Protein','Telur')
   const bun=has('Roti','Burger')
@@ -268,13 +276,32 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
    const sites=await list('SELECT * FROM branch_settings WHERE active=? ORDER BY id',1)
    for(const site of sites)await ensureCatalog(site.id)
    const items=Object.fromEntries(await Promise.all(sites.map(async site=>[site.id,await catalog(site.id)])))
-   return reply({name:user.name,branch:user.branch,initial:user.initial,materials,catalog:items,sites,lastWeb:latest?.id||0})
+   return reply({name:user.name,branch:user.branch,initial:user.initial,materials,openingKeys,catalog:items,sites,lastWeb:latest?.id||0})
   }
   check(!user.initial,'Ganti kata sandi dahulu.',403)
  }
+ const unreadNotices=()=>list(`SELECT n.id,n.branch,n.opening_id,n.kind,n.created,s.amount,s.choice
+  FROM team_notifications n LEFT JOIN salary_entries s ON n.kind='Gaji' AND s.opening_id=n.opening_id AND s.email=n.recipient
+  WHERE n.recipient=? AND n.read_at IS NULL ORDER BY n.id DESC LIMIT 25`,user.email)
+ const wageNotice=openingId=>stmt(`INSERT OR IGNORE INTO team_notifications(recipient,branch,opening_id,kind)
+  SELECT email,branch,opening_id,'Gaji' FROM salary_entries WHERE opening_id=?`,openingId)
+ function signalClose(openingId,includeFinance){
+  if(!waitUntil)return
+  waitUntil((async()=>{
+   const targets=await list(`SELECT DISTINCT p.endpoint FROM push_devices p JOIN sessions s ON p.session=s.token
+    JOIN team_notifications n ON n.recipient=s.email WHERE s.expires>? AND n.opening_id=?
+    AND (n.kind='Gaji' OR (?=1 AND n.kind='Tutup')) AND n.read_at IS NULL LIMIT 32`,now,openingId,+includeFinance)
+   await sendPush(stmt,targets,now,false)
+  })().catch(()=>console.warn('Closing notification unavailable')))
+ }
  if(action==='alerts'){
   check(Number.isSafeInteger(d.after)&&d.after>=0)
-  return reply(await list("SELECT id,branch,state FROM orders WHERE source='Web' AND id>? AND (branch=? OR ? IN ('all','finance')) ORDER BY id LIMIT 50",d.after,user.branch,user.branch))
+  const orders=await list("SELECT id,branch,state FROM orders WHERE source='Web' AND id>? AND (branch=? OR ? IN ('all','finance')) ORDER BY id LIMIT 50",d.after,user.branch,user.branch)
+  if(d.wage===true){
+   const wage=(await unreadNotices()).find(n=>n.kind==='Gaji')
+   return reply({orders,wage:wage||null})
+  }
+  return reply(orders)
  }
  if(action==='push'){
   if(d.key)return reply({key:(await getPushKey(stmt)).public_key})
@@ -291,7 +318,7 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
    check(Number.isSafeInteger(d.read),'Notifikasi tidak valid.')
    await stmt('UPDATE team_notifications SET read_at=? WHERE id=? AND recipient=? AND read_at IS NULL',now,d.read,user.email).run()
   }
-  return reply(await list('SELECT id,branch,opening_id,kind,created FROM team_notifications WHERE recipient=? AND read_at IS NULL ORDER BY id DESC LIMIT 25',user.email))
+  return reply(await unreadNotices())
  }
  const b=d.branch
  const finance=user?.branch==='finance'
@@ -374,9 +401,9 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   return reply(photo)
  }
  async function financeSnapshot(opening,actualCash=0,nextChange=0){
-  const [cashRows,expenseRows,workers,rate,preferences,oldPayouts]=await Promise.all([
+  const [cashRows,expenses,workers,rate,preferences,oldPayouts]=await Promise.all([
    list("SELECT method,sum(total+coalesce(fee,0)+pay_code) AS total FROM orders WHERE opening_id=? AND paid=1 AND state<>'Batal' GROUP BY method",opening.id),
-   list('SELECT source,sum(amount) AS total FROM daily_expenses WHERE opening_id=? GROUP BY source',opening.id),
+   list('SELECT id,name,amount,source,note,created FROM daily_expenses WHERE opening_id=? ORDER BY created DESC,id',opening.id),
    list(`SELECT a.email,u.name,a.arrived,a.departed,
      EXISTS(SELECT 1 FROM attendance_photos p WHERE p.attendance_id=a.id AND p.kind='Masuk') AS in_photo,
      EXISTS(SELECT 1 FROM attendance_photos p WHERE p.attendance_id=a.id AND p.kind='Pulang') AS out_photo
@@ -389,15 +416,15 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   const pref=Object.fromEntries(preferences.map(p=>[p.email,p.choice]))
   const unique=[...new Map(workers.map(w=>[w.email,w])).values()]
   const rateEach=salaryRate(opening.branch,unique.length,rate)
-  const payrollReady=rateEach!==null&&unique.every(w=>w.departed&&w.in_photo&&w.out_photo&&pref[w.email])
-  const pay=payrollReady?unique.map(w=>({email:w.email,name:w.name,amount:rateEach,choice:pref[w.email]})):[]
+  const payrollReady=rateEach!==null&&unique.every(w=>w.departed&&w.in_photo&&w.out_photo)
+  const pay=payrollReady?unique.map(w=>({email:w.email,name:w.name,amount:rateEach,choice:pref[w.email]||'Simpan'})):[]
   const amount=key=>cashRows.find(r=>r.method===key)?.total||0
-  const expense=key=>expenseRows.find(r=>r.source===key)?.total||0
+  const expense=key=>expenses.reduce((sum,row)=>sum+(row.source===key?row.amount:0),0)
   const totals=closingTotals({openingCash:opening.opening_cash||0,cashSales:amount('Tunai'),qrisSales:amount('QRIS'),
    cashExpenses:expense('Kas'),otherExpenses:expense('Lainnya'),salaryTotal:pay.reduce((n,p)=>n+p.amount,0),
    salaryPaidCash:pay.filter(p=>p.choice==='Ambil').reduce((n,p)=>n+p.amount,0),
    oldSalaryPayoutCash:oldPayouts?.amount||0,actualCash,nextChange})
-  return {totals,pay,payrollReady,payrollWarning:payrollReady?'':unique.length>2?'Lebih dari dua karyawan; Bang Sukian perlu memeriksa gaji.':'Lengkapi absensi foto masuk dan pulang serta pilihan gaji. Bang Sukian perlu memeriksa gaji.',workers:unique.map(w=>({name:w.name,email:w.email,arrived:w.arrived,departed:w.departed,choice:pref[w.email]||null,complete:!!(w.departed&&w.in_photo&&w.out_photo)}))}
+  return {totals,pay,expenses,payrollReady,payrollWarning:payrollReady?'':unique.length>2?'Lebih dari dua karyawan; Bang Sukian perlu memeriksa gaji.':'Lengkapi absensi foto masuk dan pulang. Bang Sukian perlu memeriksa gaji.',workers:unique.map(w=>({name:w.name,email:w.email,arrived:w.arrived,departed:w.departed,choice:pref[w.email]||'Simpan',complete:!!(w.departed&&w.in_photo&&w.out_photo)}))}
  }
  if(action==='finance'){
   if(d.op==='previous'){
@@ -409,13 +436,13 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   check(opening,'Belum ada sesi gerobak.',404)
   if(d.op==='preview'){
    const snapshot=await financeSnapshot(opening,0,0)
-   const expenses=await list('SELECT id,name,amount,source,note,created FROM daily_expenses WHERE opening_id=? ORDER BY created DESC',opening.id)
    const choice=await stmt('SELECT choice FROM salary_preferences WHERE opening_id=? AND email=?',opening.id,user.email).first()
    const previous=await stmt("SELECT next_change FROM shift_finance WHERE branch=? AND status<>'Buka' AND opening_id<>? ORDER BY closed_at DESC LIMIT 1",b,opening.id).first()
-   return reply({...snapshot,opening,expenses,choice:choice?.choice||null,previousChange:previous?.next_change||0})
+   return reply({...snapshot,opening,choice:choice?.choice||null,previousChange:previous?.next_change||0})
   }
   if(d.op==='expense'){
    check(!finance,'Pengeluaran gerobak dicatat oleh petugas gerobak.',403)
+   if(d.openingId!=null)check(d.openingId===opening.id,'Sesi gerobak sudah berubah. Muat ulang sebelum mencatat pengeluaran.',409)
    const name=String(d.name||'').trim(),note=String(d.note||'').trim()
    check(name.length>=2&&name.length<=100&&note.length<=300&&Number.isSafeInteger(d.amount)&&d.amount>0&&d.amount<=999999999&&['Kas','Lainnya'].includes(d.source))
    check(typeof d.id==='string'&&/^[a-f0-9-]{36}$/.test(d.id))
@@ -457,7 +484,7 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
    check(shift,'Laporan tidak menunggu pemeriksaan.',409)
    const existing=await stmt('SELECT count(*) AS n FROM salary_entries WHERE opening_id=?',d.openingId).first()
    check(!existing.n,'Gaji sesi ini sudah dicatat. Koreksi perlu pemeriksaan terpisah.',409)
-   const workers=await list('SELECT DISTINCT email FROM attendance WHERE opening_id=? AND branch=?',d.openingId,b)
+   const workers=await list('SELECT DISTINCT a.email,u.name FROM attendance a JOIN users u ON u.email=a.email WHERE a.opening_id=? AND a.branch=?',d.openingId,b)
    check(workers.length>0&&workers.length<=6&&Array.isArray(d.entries)&&d.entries.length===workers.length,'Daftar karyawan tidak sesuai absensi.')
    const allowed=new Set(workers.map(w=>w.email)),seen=new Set()
    for(const entry of d.entries){
@@ -471,11 +498,16 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
     cashExpenses:before.cashExpenses,otherExpenses:before.otherExpenses,oldSalaryPayoutCash:before.oldSalaryPayoutCash,
     salaryTotal,salaryPaidCash,actualCash:shift.actual_cash,nextChange:shift.next_change})
    after.payrollReady=true;after.payrollVerified=true
+   const wages=d.entries.map(x=>({name:workers.find(w=>w.email===x.email).name,amount:x.amount,choice:x.choice}))
    await DB.batch([
     stmt("UPDATE shift_finance SET summary=? WHERE opening_id=? AND branch=? AND status='Menunggu pemeriksaan' AND json_extract(summary,'$.payrollReady')=0",JSON.stringify(after),d.openingId,b),
     ...d.entries.map(x=>stmt("INSERT INTO salary_entries(opening_id,email,branch,amount,choice,paid,source,status) VALUES(?,?,?,?,?,?,?,'Diverifikasi')",d.openingId,x.email,b,x.amount,x.choice,x.choice==='Ambil'?x.amount:0,x.choice==='Ambil'?'Kas':'',)),
+    wageNotice(d.openingId),
+    stmt(`UPDATE reports SET detail=json_set(detail,'$.finance',json(?),'$.wages',json(?),'$.payrollWarning','')
+      WHERE branch=? AND kind='Tutup' AND json_extract(detail,'$.openingId')=?`,JSON.stringify(after),JSON.stringify(wages),b,d.openingId),
     stmt('INSERT INTO finance_corrections(opening_id,actor,reason,before,after) VALUES(?,?,?,?,?)',d.openingId,user.name,reason,JSON.stringify(before),JSON.stringify(after))
    ])
+   signalClose(d.openingId,false)
    return reply({ok:true})
   }
   if(d.op==='review'){
@@ -624,9 +656,9 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   const ticket=(pos?'pos':'web')+d.id
   const existing=await stmt('SELECT id FROM orders WHERE ticket=? AND branch=?',ticket,b).first()
   if(!existing){
-   const opening=await stmt("SELECT r.stock FROM reports r JOIN carts c ON c.branch=r.branch WHERE r.branch=? AND r.kind='Buka' AND c.opened=1 ORDER BY r.id DESC LIMIT 1",b).first()
+   const opening=await stmt("SELECT r.stock,r.detail FROM reports r JOIN carts c ON c.branch=r.branch WHERE r.branch=? AND r.kind='Buka' AND c.opened=1 ORDER BY r.id DESC LIMIT 1",b).first()
    if(opening?.stock){
-    const ingredients=Object.fromEntries(JSON.parse(opening.stock).map(([key,value])=>[key,/^\d+$/.test(value)?Number(value)>0:value==='Aman'||['Masih banyak','Setengah lagi','Sedikit lagi'].includes(value)]))
+    const ingredients=availableIngredients(JSON.parse(opening.stock),opening.detail)
     for(const row of chosenRows){const missing=ingredientUnavailable(row,ingredients);check(!missing,missing?'Bahan '+missing.replace(' · ',' ')+' habis. Ubah racikan atau pilih gerobak lain.':'Bahan tersedia.',409)}
    }
   }
@@ -742,19 +774,30 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   check(['Buka','Tutup'].includes(d.kind))
   await ensureCatalog(b)
   const activeItems=(await catalog(b)).filter(item=>item.item_active&&item.branch_active)
-  const values=activeItems.map(item=>{
+  const short=d.kind==='Buka'&&d.shortOpening===true
+  const recorded=short?openingKeys.map(key=>activeItems.find(item=>item.legacy_key===key)).filter(Boolean):activeItems
+  const values=recorded.map(item=>{
    const key=item.legacy_key
    const v=String(d.stock?.[key]??'').trim()
    check(v&&v.length<=100)
-   if(item.input_type==='condition')check(['Masih banyak','Setengah lagi','Sedikit lagi','Habis total'].includes(v))
+   if(short)check(/^\d{1,6}$/.test(v),'Isi jumlah stok buka, termasuk 0 jika habis.')
+   else if(item.input_type==='condition')check(['Masih banyak','Setengah lagi','Sedikit lagi','Habis total'].includes(v))
    else if(item.input_type==='status')check(['Aman','Beli','Habis'].includes(v))
    else check(/^\d{1,6}$/.test(v),'Isi jumlah barang dengan angka, termasuk 0 jika habis.')
    return [key,v]
   })
   const open=+(d.kind==='Buka')
   let detail=null
+  if(short){
+   check(Number.isSafeInteger(d.openingId),'Sesi buka tidak valid.')
+   const mold=String(d.mold||'').trim()||'-'
+   check(mold.length<=160,'Catatan roti berjamur terlalu panjang.')
+   values.push([moldKey,mold])
+   detail=JSON.stringify({assumed:activeItems.map(i=>i.legacy_key).filter(k=>!openingKeys.includes(k))})
+  }
   if(!open){
    const opening=await stmt("SELECT id,created,stock FROM reports WHERE branch=? AND kind='Buka' ORDER BY id DESC LIMIT 1",b).first()
+   check(opening&&(!d.openingId||opening.id===d.openingId),'Sesi gerobak sudah berubah.',409)
    const [used,system,sales]=await Promise.all([
     opening?list("SELECT j.key AS item,sum(j.value) AS qty FROM orders o,json_each(o.stock_use) j WHERE o.opening_id=? AND o.paid=1 AND o.state<>'Batal' GROUP BY j.key",opening.id):[],
     opening?list('SELECT item,physical FROM inventory_balance WHERE opening_id=?',opening.id):[],
@@ -764,8 +807,9 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
    check(Number.isSafeInteger(actual)&&actual>=0&&Number.isSafeInteger(change)&&change>=0,'Isi kas aktual dan uang pecah besok.')
    const snapshot=await financeSnapshot({...opening,branch:b,opening_cash:(await stmt('SELECT opening_cash FROM shift_finance WHERE opening_id=?',opening?.id).first())?.opening_cash||0},actual,change)
    check(snapshot.totals.difference===0||typeof d.finance?.varianceNote==='string'&&d.finance.varianceNote.trim().length>=5,'Tulis catatan jika kas tidak cocok.')
-   detail=JSON.stringify({openingAt:opening?.created||null,opening:Object.fromEntries(JSON.parse(opening?.stock||'[]')),used:Object.fromEntries(used.map(row=>[row.item,row.qty])),system:Object.fromEntries(system.map(row=>[row.item,row.physical])),sales,finance:snapshot.totals,payrollWarning:snapshot.payrollWarning})
+   detail=JSON.stringify({openingAt:opening?.created||null,opening:Object.fromEntries(JSON.parse(opening?.stock||'[]')),used:Object.fromEntries(used.map(row=>[row.item,row.qty])),system:Object.fromEntries(system.map(row=>[row.item,row.physical])),sales,openingId:opening.id,expenses:snapshot.expenses.map(({name,amount,source})=>({name,amount,source})),wages:snapshot.pay.map(({name,amount,choice})=>({name,amount,choice})),finance:snapshot.totals,payrollWarning:snapshot.payrollWarning})
    d.financeSnapshot=snapshot
+   d.openingId=opening.id
   }
   const targets={...Object.fromEntries(activeItems.map(item=>[item.legacy_key,item.target])),...Object.fromEntries((await list('SELECT item,target FROM inventory_targets WHERE branch=?',b)).map(row=>[row.item,row.target]))}
   const shortages=new Map()
@@ -784,7 +828,7 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
    const pending="branch=? AND id=? AND kind='Buka' AND stock='[]' AND id=(SELECT max(id) FROM reports WHERE branch=?)"
    const batch=await DB.batch([
     ...missing.map(([item,qty])=>stmt("INSERT INTO purchases(branch,item,qty,note,author) SELECT branch,?,?,'Laporan stok buka',? FROM reports WHERE "+pending+" ON CONFLICT DO UPDATE SET qty=excluded.qty WHERE purchases.state='Diminta'",item,String(qty),user.name,b,d.openingId,b)),
-    stmt("UPDATE reports SET stock=? WHERE "+pending,JSON.stringify(values),b,d.openingId,b)
+    stmt("UPDATE reports SET stock=?,detail=? WHERE "+pending,JSON.stringify(values),detail,b,d.openingId,b)
    ])
    check(batch.at(-1).meta.changes,'Stok sudah diisi atau gerobak telah ditutup.',409)
    return reply({ok:true,requested:batch.slice(0,-1).filter(r=>r.meta.changes).length})
@@ -793,6 +837,7 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
    stmt("INSERT OR IGNORE INTO shift_finance(opening_id,branch) SELECT id,branch FROM reports WHERE branch=? AND kind='Buka' ORDER BY id DESC LIMIT 1",b),
    stmt("UPDATE shift_finance SET actual_cash=?,next_change=?,summary=?,status='Menunggu pemeriksaan',closed_at=?,variance_note=? WHERE opening_id=(SELECT id FROM reports WHERE branch=? AND kind='Buka' ORDER BY id DESC LIMIT 1) AND status='Buka'",d.financeSnapshot.totals.actualCash,d.financeSnapshot.totals.nextChange,JSON.stringify({...d.financeSnapshot.totals,payrollReady:d.financeSnapshot.payrollReady,payrollVerified:false}),now,String(d.finance.varianceNote||'').trim().slice(0,300),b),
    ...d.financeSnapshot.pay.map(p=>stmt("INSERT OR IGNORE INTO salary_entries(opening_id,email,branch,amount,choice,paid,source,status) SELECT id,?,?, ?,?,?,?,'Menunggu pemeriksaan' FROM reports WHERE branch=? AND kind='Buka' ORDER BY id DESC LIMIT 1",p.email,b,p.amount,p.choice,p.choice==='Ambil'?p.amount:0,p.choice==='Ambil'?'Kas':'',b)),
+   wageNotice(d.openingId),
    stmt("INSERT OR IGNORE INTO team_notifications(recipient,branch,opening_id,kind) SELECT email,?,(SELECT id FROM reports WHERE branch=? AND kind='Buka' ORDER BY id DESC LIMIT 1),'Tutup' FROM users WHERE branch='finance'",b,b)
   ]
   const [report,...results]=await DB.batch([
@@ -802,12 +847,7 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
    stmt('UPDATE carts SET opened=? WHERE branch=? AND opened<>?',open,b,open)
   ])
   check(report.meta.changes,'Status gerobak sudah berubah. Periksa Ringkasan.',409)
-  if(!open&&waitUntil){
-   waitUntil((async()=>{
-    const targets=await list("SELECT p.endpoint FROM push_devices p JOIN sessions s ON p.session=s.token JOIN users u ON u.email=s.email WHERE u.branch='finance' AND s.expires>? LIMIT 12",now)
-    await sendPush(stmt,targets,now,false)
-   })().catch(()=>console.warn('Closing notification unavailable')))
-  }
+  if(!open)signalClose(d.openingId,true)
   return reply({ok:true,requested:results.slice(0,missing.length).filter(r=>r.meta.changes).length})
  }else check(false,'Tidak ditemukan.',404)
  return reply({ok:true})

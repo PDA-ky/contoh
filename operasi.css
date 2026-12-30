@@ -139,3 +139,7 @@
 #ops .setting-check input{width:20px;height:20px;flex:none;accent-color:#087e55}
 .setting-attach{padding:10px 14px;margin:7px;border-radius:20px;background:#e8f6ed;color:#075d3c}
 @media(max-width:600px){.setting-list{grid-template-columns:1fr}}
+
+#ops .op-form .extra-expense{order:2;flex-basis:100%;font-size:14px}
+#ops .extra-expense summary{color:var(--green);cursor:pointer}
+#ops .extra-expense label{margin-top:10px}

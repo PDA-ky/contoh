@@ -55,6 +55,14 @@ function openingBoard(){
    ${shiftButtons(c)}</section>`
  }).join('')+'</div>'
 }
+function closingList(expenses=[],wages=[]){
+ const line=(name,value)=>'<div><span>'+safe(name)+'</span><b>'+money(value)+'</b></div>'
+ const expense=expenses.map(x=>line(x.name+(x.source==='Kas'?'':' · '+x.source),x.amount)).join('')
+ const payroll=wages.map(w=>line(w.name+(w.choice==='Simpan'?' · '+money(w.amount)+' disimpan':' · Diambil'),w.choice==='Simpan'?0:w.amount)).join('')
+ return '<section class="closing-list"><h4>Pengeluaran</h4>'+(expense||'<p>Belum ada pengeluaran.</p>')+
+  line('Total pengeluaran',expenses.reduce((sum,x)=>sum+x.amount,0))+
+  (payroll?'<h4>Gaji yang diambil</h4>'+payroll:'')+'</section>'
+}
 function stock(showFirst=false,edit){
  const admin=me.branch!=='finance',one=branch!=='all'
  view.innerHTML=`<div id="inventory"><div class="supply-link"><div><b>Perlu isi ulang?</b><small>Stok nol, habis, atau bertanda Beli masuk ke daftar belanja saat laporan disimpan.</small></div><button data-page="Belanja">${icon('Belanja')} Belanja</button></div><div class="sites">${data.carts.map(c=>{
@@ -71,7 +79,7 @@ function stock(showFirst=false,edit){
   const rows=data.reports.filter(r=>kind==='Semua'||r.kind===kind)
   el('stock-history').innerHTML=rows.map((r,i)=>{
    const text=report(r),items=JSON.parse(r.stock)
-   const detail=r.detail?JSON.parse(r.detail):null
+   const detail=r.kind==='Tutup'&&r.detail?JSON.parse(r.detail):null
    const figures=detail?items.filter(([key,value])=>/^\d+$/.test(value)&&Number.isFinite(detail.system[key])).map(([key,value])=>{
     const initial=detail.opening[key]??'—',used=detail.used[key]??0,system=detail.system[key],difference=Number(value)-system
     return '<div><span>'+safe(key)+'</span><small>Awal '+safe(initial)+' · Terpakai '+used+' · Sistem '+system+' · Aktual '+safe(value)+' · Selisih '+(difference>=0?'+':'')+difference+'</small></div>'
@@ -81,6 +89,7 @@ function stock(showFirst=false,edit){
     <summary><span class="tag ${r.kind==='Buka'?'open':''}">${r.kind}</span><span>${shortBranch(r.branch)}<small>${date(r.created)} · ${safe(r.author)}</small></span>${icon('down')}</summary>
     <div class="report-list">${items.map(([k,v])=>{const [g,l]=k.split(' · ');return '<div>'+stockImage(g,l)+'<span>'+safe(k)+'</span><b>'+safe(v)+'</b></div>'}).join('')}</div>
     ${figures?'<details class="report-calculation"><summary>Lihat perhitungan stok</summary>'+figures+'</details>':''}
+    ${detail?.expenses?closingList(detail.expenses,detail.wages):''}
     ${detail?.finance?'<details class="report-calculation"><summary>Lihat hasil usaha dan kas</summary>'+Object.entries({
       'Uang laku':detail.finance.sales,'Tunai':detail.finance.cashSales,'QRIS':detail.finance.qrisSales,
       'Pengeluaran':detail.finance.cashExpenses+detail.finance.otherExpenses,'Gaji hari ini':detail.finance.salaryTotal,
@@ -126,8 +135,11 @@ function stock(showFirst=false,edit){
  const c=data.carts[0],kind=edit==='Tutup'?'Tutup':'Buka'
  if(!c.opened||kind==='Buka'&&(!c.opening||c.opening.entries.length))return
  {
-  const items=(me.catalog?.[branch]||[]).filter(item=>item.item_active&&item.branch_active)
-  const groups=items.length?Object.entries(items.reduce((all,item)=>{(all[item.group_name]??=[]).push(item);return all},{})):Object.entries(me.materials[kind]).map(([group,fields])=>[group,fields.map(name=>({legacy_key:group+' · '+name,name,group_name:group,input_type:['Gas','Daging'].includes(group)?'condition':'number'}))])
+  const active=(me.catalog?.[branch]||[]).filter(item=>item.item_active&&item.branch_active)
+  const opening=kind==='Buka'
+  const items=opening?me.openingKeys.map(key=>active.find(i=>i.legacy_key===key)).filter(Boolean)
+    .map(item=>({...item,input_type:'number',group_name:item.legacy_key.split(' · ')[0]})):active
+  const groups=items.length||opening?Object.entries(items.reduce((all,item)=>{(all[item.group_name]??=[]).push(item);return all},{})):Object.entries(me.materials[kind]).map(([group,fields])=>[group,fields.map(name=>({legacy_key:group+' · '+name,name,group_name:group,input_type:['Gas','Daging'].includes(group)?'condition':'number'}))])
   const field=item=>{
    const name=item.legacy_key
    const [originalGroup,originalLabel]=name.split(' · ')
@@ -144,34 +156,63 @@ function stock(showFirst=false,edit){
   }
   el('sheet').innerHTML=`<form class="stock-form enter"><div class="row"><h3>Stok ${kind.toLowerCase()} · ${shortBranch(branch)}</h3><button type="button" id="discard">Batal</button></div>
    <p class="opening-stamp">${startLabel(c)}</p>
-   <p class="muted">Isi jumlah sebenarnya atau pilih satu kondisi untuk setiap barang.</p>
+   <p class="muted">${opening?'Hitung stok yang layak dijual. Bahan lain dianggap tersedia saat buka.':'Isi jumlah sebenarnya atau pilih satu kondisi untuk setiap barang.'}</p>
    ${groups.map(([g,fields])=>'<h4>'+safe(({ 'Stok sisa':'Bahan stok umum',Daging:'Kondisi daging kebab',Gas:'Kondisi gas' }[g]||g))+'</h4><div class="supplies">'+fields.map(field).join('')+'</div>').join('')}
+   ${opening?'<label class="mold-note">Roti yang berjamur<input name="mold" maxlength="160" placeholder="Jika tidak ada, kosongkan"></label>':''}
    ${kind==='Tutup'?'<section id="close-finance" class="tile close-finance" aria-live="polite">Memuat ringkasan kas…</section>':''}
    <div id="stock-needs" role="status"></div>
    <div class="stock-save"><span id="progress" role="status"></span><button class="primary">${kind==='Buka'?'Simpan stok buka':'Simpan &amp; tutup gerobak'}</button></div></form>`
   const f=el('sheet').firstChild,fields=[...f.querySelectorAll('[data-stock-field]')]
-  if(kind==='Tutup')api('finance',{branch,op:'preview'}).then(result=>{
+  async function renderCash(){
+   const result=await api('finance',{branch,op:'preview'})
+   if(result.opening.id!==c.opening?.id||result.opening.status!=='Buka')throw Error('Sesi berubah, periksa halaman stok.')
    if(!f.isConnected)return
    const t=result.totals,workers=result.workers.map(w=>'<li>'+safe(w.name)+' · '+(w.complete?'Absensi lengkap':'Perlu pemeriksaan')+' · '+safe(w.choice||'Pilihan gaji belum diisi')+'</li>').join('')
-   el('close-finance').innerHTML='<h4>Rekap kas otomatis</h4><div class="finance-lines">'+[
+   const host=el('close-finance')
+   const old=Object.fromEntries(new FormData(f))
+   host.innerHTML=closingList(result.expenses,result.pay)+
+    '<div class="expense-quick"><label>Nama produk<input id="expense-name" maxlength="100" placeholder="Contoh: Telur"></label><label>Harga (Rp)<input id="expense-amount" type="number" inputmode="numeric" placeholder="28000" min="1" max="999999999"></label><button type="button" id="expense-save">Tambah dari kas</button></div>'+
+    '<h4>Rekap kas otomatis</h4><div class="finance-lines">'+[
+    ['Uang laku',t.sales],['Total gaji',t.salaryTotal],
     ['Kas awal',t.openingCash],['Penjualan tunai',t.cashSales],['Penjualan QRIS',t.qrisSales],['Pengeluaran dari kas',t.cashExpenses],['Gaji dibayar dari kas',t.salaryPaidCash],['Gaji disimpan',t.salarySaved],['Kas seharusnya',t.expectedCash]
    ].map(([name,n])=>'<div><span>'+name+'</span><b>'+money(n)+'</b></div>').join('')+'</div>'+
    (result.payrollWarning?'<p class="finance-warning">'+safe(result.payrollWarning)+'</p>':'')+
    (workers?'<details><summary>Absensi dan pilihan gaji</summary><ul>'+workers+'</ul></details>':'')+
    '<div class="finance-inputs"><label>Uang tunai aktual di kasir (Rp)<input required type="number" inputmode="numeric" min="0" max="999999999" name="actualCash" placeholder="Hitung uang fisik"></label><label>Uang pecah untuk besok (Rp)<input required type="number" inputmode="numeric" min="0" max="999999999" name="nextChange" value="'+t.openingCash+'"></label><label>Catatan selisih kas<input maxlength="300" name="varianceNote" placeholder="Diisi jika kas tidak cocok"></label></div><p class="finance-difference" role="status"></p>'
    const actual=f.elements.actualCash,change=f.elements.nextChange,note=f.elements.varianceNote,display=f.querySelector('.finance-difference')
+   for(const field of [actual,change,note])if(old[field.name]!=null)field.value=old[field.name]
+   const product=el('expense-name'),price=el('expense-amount'),btn=el('expense-save')
+   let requestId=crypto.randomUUID()
+   product.oninput=price.oninput=()=>{requestId=crypto.randomUUID()}
+   btn.onclick=()=>run(async()=>{
+    const name=product.value.trim()
+    if(name.length<2){product.focus();return notify('Isi nama produk.','warning')}
+    if(!price.value||!price.reportValidity()){price.focus();return notify('Isi harga produk dalam rupiah.','warning')}
+    btn.disabled=true
+    try{
+     await api('finance',{op:'expense',branch:c.branch,openingId:c.opening.id,id:requestId,name,amount:Number(price.value),source:'Kas'})
+     product.value=price.value=''
+     await renderCash()
+     notify('Pengeluaran masuk laporan tutup.','success')
+    }finally{btn.disabled=false}
+   })
+   for(const field of [product,price])field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();btn.click()}}
    const update=()=>{
     const value=actual.value===''?null:Number(actual.value),next=change.value===''?null:Number(change.value)
     const difference=value===null?null:value-t.expectedCash
-    display.textContent=difference===null?'Isi uang tunai yang benar-benar tersisa.':difference===0?'Kas cocok · Selisih Rp0':(difference<0?'Kekurangan kas ':'Kelebihan kas ')+money(Math.abs(difference))+(next!==null&&next<=value?' · Setoran '+money(value-next):'')
+    change.setCustomValidity(next!==null&&value!==null&&next>value?'Uang pecah tidak boleh lebih dari kas aktual.':'')
+    display.textContent=difference===null?'Isi uang tunai yang benar-benar tersisa.':
+     (difference===0?'Kas cocok · Selisih Rp0':(difference<0?'Kekurangan kas ':'Kelebihan kas ')+money(Math.abs(difference)))+
+     (next!==null&&next<=value?' · Setoran '+money(value-next):'')
     note.required=difference!==null&&difference!==0
    }
    actual.oninput=change.oninput=update;update()
-  }).catch(error=>{if(f.isConnected)el('close-finance').textContent='Rekap kas belum tersedia: '+error.message})
+  }
+  if(!opening)renderCash().catch(error=>{if(f.isConnected)el('close-finance').textContent='Rekap kas belum tersedia. '+error.message})
   function progress(){
    const n=fields.filter(i=>i.matches('input,select')?i.value!==''&&i.validity.valid:!!i.querySelector(':checked')).length
    el('progress').textContent=n+' / '+fields.length+' terisi'
-   const needed=[...new FormData(f)].filter(([,v])=>v==='0'||v==='Beli'||v==='Habis'||v==='Habis total').map(([key])=>key.split(' · ')[1])
+   const needed=[...new FormData(f)].filter(([k,v])=>k.includes(' · ')&&['0','Beli','Habis','Habis total'].includes(v)).map(([key])=>key.split(' · ')[1])
    el('stock-needs').textContent=needed.length?'Perlu dibeli · '+[...new Set(needed)].join(', '):'Belum ada barang habis atau bertanda Beli.'
   }
   progress()
@@ -183,13 +224,17 @@ function stock(showFirst=false,edit){
   }
   f.onsubmit=async e=>{
    e.preventDefault()
+   if(busy)return
+   if(!opening&&(el('expense-name')?.value.trim()||el('expense-amount')?.value))return notify('Tambahkan pengeluaran atau kosongkan kedua kolomnya dahulu.','warning')
    if(kind==='Tutup'&&!f.elements.actualCash)return notify('Tunggu ringkasan kas selesai dimuat.')
    if(!await syababUI.confirm({type:'warning',title:kind==='Buka'?'Simpan stok awal?':'Tutup gerobak?',message:(kind==='Buka'?'Simpan stok awal ':'Tutup dan simpan laporan ')+branches[branch]+'?',confirmText:kind==='Buka'?'Simpan stok':'Tutup gerobak',cancelText:'Periksa lagi'}))return
    run(async()=>{
     const entries=Object.fromEntries(new FormData(f))
     const finance=kind==='Tutup'?{actualCash:Number(entries.actualCash),nextChange:Number(entries.nextChange),varianceNote:entries.varianceNote}:undefined
     delete entries.actualCash;delete entries.nextChange;delete entries.varianceNote
-    const result=await api('stock',{branch,kind,openingId:kind==='Buka'?c.opening.id:undefined,stock:entries,finance})
+    const mold=entries.mold
+    delete entries.mold
+    const result=await api('stock',{branch:c.branch,kind,openingId:c.opening?.id,shortOpening:opening,mold,stock:entries,finance})
     delete f.dataset.dirty
     await refresh()
     stock(true)

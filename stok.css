@@ -134,3 +134,26 @@
 #sheet .finance-warning{color:#8b4d08;background:#fff2d6;border-radius:12px;padding:10px 12px}
 #sheet .close-finance details{margin-top:14px}
 @media(max-width:600px){#sheet .finance-lines{grid-template-columns:1fr}#sheet .close-finance{margin-inline:0}}
+
+#sheet .mold-note,.expense-quick label{display:grid;gap:7px;font-weight:600;min-width:0}
+#sheet .mold-note{margin:18px 0}
+#team .mold-note input,#team .expense-quick input{padding:11px 14px;font-size:16px;width:100%;min-width:0;background:#fff;border:1px solid #c4d9ce;border-radius:14px}
+#sheet .expense-quick{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:12px;align-items:end;margin:14px 0 26px}
+#team #expense-save{background:var(--green);color:white;border-radius:14px;min-height:46px;padding:10px 16px}
+#team .closing-list{display:block;padding:14px 17px;background:white;border:1px solid #e0ece5;border-radius:17px;margin-block:14px}
+#team .closing-list h4{margin:0 0 5px;color:#087e55;font-size:16px}
+#team .closing-list h4:not(:first-child){margin-top:18px}
+#team .closing-list>div{display:flex;justify-content:space-between;gap:14px;align-items:center;padding:9px 0;border-bottom:1px solid #e8efea}
+.closing-list span{overflow-wrap:anywhere;min-width:0}
+.closing-list b{white-space:nowrap}
+#stock-history .report-list b{overflow-wrap:anywhere}
+#team #wage-notice:not([hidden]){grid-column:2;display:flex;gap:14px;align-items:center;padding:18px;border:1px solid #baddca;background:#e4f6ed;color:#104932;border-radius:22px;margin-bottom:17px}
+#wage-notice>div{display:grid;gap:4px;flex:1;min-width:0}
+#wage-notice b{font-size:21px}
+#wage-notice span{font-size:14px}
+#team #wage-notice button{background:white;color:var(--green);font-weight:600;padding:11px 16px}
+@media(max-width:650px){
+ #sheet .expense-quick{grid-template-columns:minmax(0,1fr)}
+ #team #wage-notice:not([hidden]){flex-wrap:wrap}
+ #wage-notice button{width:100%}
+}

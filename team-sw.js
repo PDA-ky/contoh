@@ -7,18 +7,23 @@ self.addEventListener('fetch',event=>{
  event.respondWith(fetch(event.request).catch(()=>new Response(`<!doctype html><html lang="id"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Syabab Tim</title><body style="font:18px system-ui;padding:10%;color:#153328"><h1>Koneksi terputus</h1><p>Sambungkan kembali internet untuk melihat pesanan terbaru.</p><a href="/dashboard">Coba lagi</a></body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}})))
 })
 self.addEventListener('push',event=>event.waitUntil((async()=>{
- let closing=false
+ let notice
  try{
   const res=await fetch('/api/notifications',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:'{}'})
-  closing=res.ok&&(await res.json()).length>0
+  if(res.ok){
+   const recent=(await res.json()).find(n=>Math.abs(Date.now()/1000-n.created)<130)
+   if(recent&&!(await self.registration.getNotifications({tag:'syabab-notice-'+recent.id})).length)notice=recent
+  }
  }catch{}
- await self.registration.showNotification(closing?'Laporan gerobak perlu diperiksa':'Pesanan baru • Kebab Syabab',{
-  body:closing?'Ketuk untuk membuka laporan keuangan.':'Ketuk untuk melihat antrean pesanan.',
-  icon:'/assets/team-192.png',tag:closing?'syabab-closing':'syabab-orders',renotify:true,
-  data:{page:closing?'Keuangan':'Pesanan'}
+ const salary=notice?.kind==='Gaji'
+ const title=salary?'Gaji Anda Rp'+notice.amount.toLocaleString('id-ID'):notice?'Laporan gerobak perlu diperiksa':'Pesanan baru • Kebab Syabab'
+ const body=salary?(notice.choice==='Simpan'?'Gaji disimpan, uang tetap di kas.':'Gaji tercatat diambil dari kas.'):notice?'Ketuk untuk membuka laporan keuangan.':'Ketuk untuk melihat antrean pesanan.'
+ await self.registration.showNotification(title,{
+  body,icon:'/assets/team-192.png',tag:notice?'syabab-notice-'+notice.id:'syabab-orders',renotify:true,
+  data:{page:notice?'Keuangan':'Pesanan'}
  })
  const tabs=await self.clients.matchAll({type:'window'})
- tabs.forEach(tab=>tab.postMessage(closing?'finance-notice':'incoming'))
+ tabs.filter(tab=>new URL(tab.url).pathname==='/dashboard').forEach(tab=>tab.postMessage(salary?'wage-notice':notice?'finance-notice':'incoming'))
 })()))
 self.addEventListener('notificationclick',event=>{
  event.notification.close()

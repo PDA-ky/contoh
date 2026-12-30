@@ -151,7 +151,7 @@ function hoursView(){
 function shiftView(){
  const s=data.mine
  const card=metric(s?'Sedang bertugas di '+shortBranch(s.branch):'Absensi pribadi',s?'<span data-duration="'+s.arrived+'"></span>':safe(me.name),s?'Masuk '+date(s.arrived):branch==='all'?'Pilih gerobak untuk absen.':shortBranch(branch),'leaf')
- const salary=s?'<div class="salary-choice"><b>Gaji sesi ini</b><p>Pilih sebelum gerobak tutup.</p><div><button type="button" data-salary="Ambil" aria-pressed="'+(data.salaryChoice?.choice==='Ambil')+'">Ambil gaji</button><button type="button" data-salary="Simpan" aria-pressed="'+(data.salaryChoice?.choice==='Simpan')+'">Simpan gaji</button></div></div>':''
+ const salary=s?'<div class="salary-choice"><b>Gaji sesi ini</b><p>Pilih sebelum tutup. Jika belum memilih, gaji disimpan. Uangnya tetap di kas dan saldo bisa dicairkan lewat Bang Sukian.</p><div><button type="button" data-salary="Ambil" aria-pressed="'+(data.salaryChoice?.choice==='Ambil')+'">Ambil gaji</button><button type="button" data-salary="Simpan" aria-pressed="'+(data.salaryChoice?.choice==='Simpan')+'">Simpan gaji</button></div></div>':''
  return '<div class="op-grid"><div class="tile punch">'+card+(s||branch!=='all'?'<button data-shift="yes">'+(s?'Absen pulang':'Absen masuk')+'</button>':'')+salary+'</div><section class="tile"><div class="row"><h3>Aktif sekarang · '+data.present.length+'</h3>'+reloadBtn()+'</div>'+
  (data.present.map(p=>'<div class="line"><b class="avatar">'+initials(p.name)+'</b><span>'+safe(p.name)+'<small>'+shortBranch(p.branch)+'</small></span><b data-duration="'+p.arrived+'"></b></div>').join('')||blank('Absensi','Belum ada yang bertugas'))+'</section></div>'+
  '<section class="tile op-history"><h3>Riwayat absensi</h3>'+ (data.logs.slice(0,20).map(p=>'<div class="line"><span><b>'+safe(p.name)+'</b><small>'+shortBranch(p.branch)+'</small></span><span>Masuk '+date(p.arrived)+'<small>'+(p.departed?'Pulang '+date(p.departed):'Sedang bertugas')+'</small></span><div><b>'+(p.departed?duration(p.departed-p.arrived):'<span data-duration="'+p.arrived+'"></span>')+'</b><div class="photo-actions"><button data-photo="'+p.id+'" data-kind="Masuk" data-branch="'+p.branch+'">Foto masuk</button>'+(p.departed?'<button data-photo="'+p.id+'" data-kind="Pulang" data-branch="'+p.branch+'">Foto pulang</button>':'')+'</div></div></div>').join('')||blank('Absensi','Belum ada absensi'))+pager(data.logs)+'</section>'
@@ -172,7 +172,7 @@ async function loadFinance(id,auto){
  (notices.length?'<section class="tile finance-notices"><h3>Perlu diperiksa · '+notices.length+'</h3>'+notices.map(n=>'<button data-review="'+n.opening_id+'" data-notice="'+n.id+'" data-branch="'+n.branch+'">Laporan tutup '+safe(shortBranch(n.branch))+' · '+date(n.created)+' →</button>').join('')+'</section>':'')+
  rows.map(({site,history,preview,rates,salaries})=>{
   const latest=history[0],current=preview?.opening?.status==='Buka',t=preview?.totals
-  const expense=current&&me.branch!=='finance'?'<section class="tile"><h3>Catat pengeluaran · '+safe(shortBranch(site))+'</h3><p>Pengeluaran hari ini otomatis masuk laporan tutup.</p><form data-finance="expense" data-branch="'+site+'" class="op-form"><label>Nama pengeluaran<input required name="name" maxlength="100" placeholder="Contoh: es batu"></label><label>Nominal (Rp)<input required type="number" min="1" inputmode="numeric" name="amount"></label><label>Sumber<select name="source"><option>Kas</option><option>Lainnya</option></select></label><label>Catatan<input name="note" maxlength="300" placeholder="Opsional"></label><button class="primary">Simpan pengeluaran</button></form><div class="finance-expenses" aria-label="Riwayat pengeluaran hari ini">'+(preview.expenses.length?preview.expenses.map(x=>'<div><span>'+safe(x.name)+' · '+safe(x.source)+'</span><b>'+money(x.amount)+'</b></div>').join(''):'<p>Belum ada pengeluaran. Rp0.</p>')+'</div></section>':''
+  const expense=current&&me.branch!=='finance'?'<section class="tile"><h3>Catat pengeluaran · '+safe(shortBranch(site))+'</h3><p>Pengeluaran hari ini otomatis masuk laporan tutup.</p><form data-finance="expense" data-branch="'+site+'" data-opening="'+preview.opening.id+'" class="op-form"><label>Nama produk<input required minlength="2" name="name" maxlength="100" placeholder="Contoh: Srikaya dan meses"></label><label>Harga (Rp)<input required type="number" min="1" max="999999999" inputmode="numeric" name="amount" placeholder="46000"></label><details class="extra-expense"><summary>Sumber dana dan catatan (opsional)</summary><label>Sumber<select name="source"><option>Kas</option><option>Lainnya</option></select></label><label>Catatan<input name="note" maxlength="300" placeholder="Opsional"></label></details><button class="primary">Simpan pengeluaran</button></form><div class="finance-expenses" aria-label="Riwayat pengeluaran hari ini">'+(preview.expenses.length?preview.expenses.map(x=>'<div><span>'+safe(x.name)+' · '+safe(x.source)+'</span><b>'+money(x.amount)+'</b></div>').join(''):'<p>Belum ada pengeluaran. Rp0.</p>')+'</div></section>':''
   const summary=history.filter(h=>h.closed_at).slice(0,10).map(h=>{
    const s=h.summary?JSON.parse(h.summary):null
    return '<article class="finance-report"><div class="row"><b>'+date(h.closed_at)+'</b><span class="tag '+(h.status==='Selesai'?'open':'')+'">'+safe(h.status)+'</span></div>'+
@@ -193,13 +193,17 @@ async function loadFinance(id,auto){
  }).join('')+'</div>'
  view.classList.toggle('enter',!auto)
  const root=el('ops')
- root.oninput=e=>{const f=e.target.closest('form');if(f)f.dataset.dirty='1'}
+ root.oninput=e=>{
+  const f=e.target.closest('form')
+  if(f){f.dataset.dirty='1';if(f.dataset.finance==='expense')delete f.dataset.id}
+ }
  root.onsubmit=e=>{
   const f=e.target.closest('form[data-finance]');if(!f)return
   e.preventDefault()
   const d=Object.fromEntries(new FormData(f)),site=f.dataset.branch,op=f.dataset.finance
   for(const key of ['amount','single','two'])if(d[key]!=null)d[key]=Number(d[key])
-  if(op==='expense'||op==='payout')d.id=crypto.randomUUID()
+  if(op==='expense'){d.id=f.dataset.id||=crypto.randomUUID();d.openingId=Number(f.dataset.opening)}
+  if(op==='payout')d.id=crypto.randomUUID()
   if(op==='payout'){d.salaryOpeningId=Number(f.dataset.salaryOpening);d.email=f.dataset.email}
   run(async()=>{await api('finance',{branch:site,op,...d});delete f.dataset.dirty;await refresh();notify('Data keuangan tersimpan.')})
  }
