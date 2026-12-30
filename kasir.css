@@ -169,3 +169,11 @@ body:has(#custom[open]){overflow:hidden}
  .product .dish-photo{aspect-ratio:1.42}
 }
 #team .option-group button:disabled{opacity:.52;cursor:not-allowed;background:#ecefec;color:#68746e}
+
+.pos-toast-preview{display:flex;flex-direction:column;justify-content:center;flex:none;width:clamp(78px,23vw,102px);height:84px;background:#fff3d6;border-radius:16px}
+.pos-toast-preview .cutout,.option-group .cutout{display:block;width:min(90%,88px);margin-inline:auto;background-repeat:no-repeat;flex:none}
+.pos-toast-preview .cutout+.cutout{margin-top:-13%}
+.pos-toast-preview .cutout{filter:drop-shadow(0 2px 1px #69360724)}
+#custom:has(.pos-toast-preview) .option-group>div:has(.cutout){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));align-items:stretch}
+#team #custom .option-group button:has(.cutout){border-radius:16px;gap:4px;padding:10px 3px;white-space:normal;line-height:1.2}
+#custom .option-group button .cutout{width:min(80%,88px)}

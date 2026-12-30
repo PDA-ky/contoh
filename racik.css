@@ -299,3 +299,6 @@
 @keyframes butter-melt{from{scale:.15 .3;opacity:0}to{scale:1;opacity:1}}
 .option-grid label:has(input:disabled){opacity:.52;cursor:not-allowed}
 .option-grid label:has(input:disabled) small{color:#8d3d2d}
+
+#flavors .option-grid .cutout[class*="art-"]{width:min(88px,82%)}
+#flavors .option-grid label:has(.cutout[class*="art-"]) small{line-height:1.3}

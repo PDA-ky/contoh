@@ -21,9 +21,9 @@ function bread(kind,price,flavors){
   })
 }
 const regular=['Coklat','Srikaya Kuning','Pandan','Strawberry','Nanas']
-bread('Roti Bandung',18,regular)
+bread('Roti Bandung',18,[...regular,'Blue Berry'])
 bread('Roti Bandung',23,['Keju','Kacang'])
-bread('Roti Biasa',13,['Coklat','Srikaya Kuning','Pandan','Blue Berry','Nanas'])
+bread('Roti Biasa',13,['Coklat','Srikaya Kuning','Pandan','Blue Berry','Nanas','Strawberry'])
 bread('Roti Biasa',18,['Keju','Kacang'])
 bread('Roti Bulat',8,regular)
 bread('Roti Bulat',10,['Keju','Kacang'])
@@ -42,7 +42,38 @@ const catalog=new Map(menu.map(r=>[r.code,r]))
 const bandungFlavors=menu.filter(r=>r.group==='bakar'&&r.variant.startsWith('Single')).map(r=>({
   key:Object.keys(parts).find(k=>parts[k]===r.variant.slice(9)),price:r.price
 }))
-const flavorNames=keys=>keys.map(k=>parts[k]).join(' + ')
+// Preserve legacy order codes and stock keys while sharing labels and artwork in both checkouts.
+const isToastGroup=group=>group==='biasa'||group==='bakar'
+const toastFlavorName=key=>({coklat:'Meses',beri:'Blueberry',srikaya:'Srikaya'})[key]||parts[key]
+const flavorNames=keys=>keys.map(toastFlavorName).join(' + ')
+const toastAtlas='/assets/lapis.webp?v=roti8'
+// Each toast piece is cut from the same sheet so the edges line up when it closes.
+const toastTiles=['bakar','biasa','tengah','roti','coklat','stroberi','pandan','srikaya','nanas','beri','keju','kacang']
+function toastCrop(key){
+  const i=toastTiles.indexOf(key),row=Math.floor(i/2)
+  const [y,h]=[[35,219],[278,158],[473,171],[668,150],[843,157],[1023,155]][row]
+  return [i%2*656,y,656,h]
+}
+function toastSprite(key){
+  if(key==='mentega')return '<span class="butter-glaze"></span>'
+  const [x,y,w,h]=toastCrop(key)
+  return '<span aria-hidden="true" class="cutout art-'+key+'" style="aspect-ratio:'+w+'/'+h+';background-image:url('+toastAtlas+');background-size:200% '+119900/h+'%;background-position:'+x*100/w+'% '+y*100/(1199-h)+'%"></span>'
+}
+
+function toastStock(row,key,remaining,ingredients){
+  const empty=availableServings(row,remaining)===0||!partAvailable(row,key,ingredients)
+  return {empty,label:empty?'Habis':ingredients?'Tersedia':'Pilih gerobak'}
+}
+function firstToast(options,remaining,ingredients){
+  return options.find(row=>{
+    const {flavor}=recipe(row)
+    return flavor.length===1&&!toastStock(row,flavor[0],remaining,ingredients).empty
+  })||options[0]
+}
+function toastMilk(row,ingredients){
+  return recipe(row).defaults.filter(key=>partAvailable(row,key,ingredients))
+}
+
 function bandungRow(floors){
   // Canonical order within a filling, but never interchange the two floors.
   const selected=floors.map(keys=>bandungFlavors.filter(f=>keys.includes(f.key)))
@@ -114,6 +145,7 @@ function compose(row,chosen){
     detail:description.join(', '),price:row.price+additions,additions}
 }
 function partName(group,key){
+  if(isToastGroup(group))return toastFlavorName(key)
   return group==='kebab'&&key==='timun'?'Timun cincang':parts[key]
 }
 // A kitchen note distinguishes two otherwise identical portions. Plain codes stay compatible.

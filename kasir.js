@@ -136,11 +136,14 @@ function pos(){
  function customize(start,editing){
   const group=start.group,layered=group==='bakar'
   const variants=menu.filter(r=>r.group===group)
-  let row=layered?bandungRow(recipe(start).fillings):catalog.get(start.baseCode||start.code)
-  if(!editing)row=variants.find(option=>availableServings(option,inventory()?.remaining)>0)||row
-  let picks=start.picks||recipe(row).defaults,n=cart[editing]||1
+  const bread=isToastGroup(group)
+  let row=catalog.get(start.baseCode||start.code)||start
+  if(!editing)row=bread?firstToast(variants,inventory()?.remaining,inventory()?.ingredients)
+    :variants.find(option=>availableServings(option,inventory()?.remaining)>0)||row
+  if(layered)row=bandungRow(recipe(row).fillings)
+  let picks=start.picks||(bread?toastMilk(row,inventory()?.ingredients):recipe(row).defaults),n=cart[editing]||1
   let separate=layered&&row.fillings[0].join()!==row.fillings[1].join()
-  dialog.innerHTML=`<div class="custom-head">${picture(group)}<div><h3 id="custom-title">${row.kind}</h3><small id="price"></small></div><button class="circle" id="dismiss" aria-label="Tutup">×</button></div>
+  dialog.innerHTML=`<div class="custom-head">${bread?'<div class="pos-toast-preview" aria-hidden="true"></div>':picture(group)}<div><h3 id="custom-title">${row.kind}</h3><small id="price"></small></div><button class="circle" id="dismiss" aria-label="Tutup">×</button></div>
    <div class="options"><div id="choices"></div><label>Catatan<input id="kitchen" maxlength="160" placeholder="Misalnya, potong dua"></label></div>
    <p role="alert" id="warning"></p>
    <div class="custom-foot">${qty(n,'jumlah')}<button id="add-food" class="primary"></button></div>`
@@ -150,12 +153,23 @@ function pos(){
   const block=(label,html)=>'<div class="option-group"><b>'+label+'</b><div>'+html+'</div></div>'
   function paint(){
    const spec=recipe(row)
+   const ingredients=inventory()?.ingredients
+   const flavorOption=(key,price,attr,value,on,mixed=false)=>{
+    const stock=toastStock(row,key,inventory()?.remaining,ingredients)
+    const removable=mixed&&on
+    return option(attr,value,toastSprite(key)+toastFlavorName(key),on,money(price)+'<br>'+stock.label,stock.empty&&!removable)
+   }
+   if(bread){
+    const layers=[group,...spec.fillings[0],...(layered?['tengah',...spec.fillings[1]]:[]),'roti']
+    dialog.querySelector('.pos-toast-preview').innerHTML=layers.map(toastSprite).join('')
+   }
    let html=''
    if(layered){
-    const floor=i=>block((i?'Isian bawah':'Isian atas')+' · pilih 1 atau 2 rasa',bandungFlavors.map(f=>option('data-floor',i+'-'+f.key,parts[f.key],row.fillings[i].includes(f.key),f.price>18000?'+5 rb':'')).join(''))
+    const floor=i=>block((i?'Isian bawah':'Isian atas')+' · pilih 1 atau 2 rasa',bandungFlavors.map(f=>flavorOption(f.key,f.price,'data-floor',i+'-'+f.key,row.fillings[i].includes(f.key),row.fillings[i].length===2)).join(''))
     html=floor(0)+block('Lapisan bawah',option('data-separate',0,'Sama dengan atas',!separate)+option('data-separate',1,'Beda rasa',separate))+(separate?floor(1):'')+'<small>Keju atau kacang cukup tambah Rp5.000 sekali per roti.</small>'
    }else{
     html=block(group==='kebab'?'Ukuran':spec.sweet?'Rasa':'Varian',variants.map(r=>{
+     if(bread)return flavorOption(recipe(r).flavor[0],r.price,'data-variant',r.code,r.code===row.code)
      const count=availableServings(r,inventory()?.remaining)
      return option('data-variant',r.code,r.variant,r.code===row.code,money(r.price)+(count===null?'':' · '+count+' tersedia'),count===0)
     }).join(''))
@@ -166,7 +180,8 @@ function pos(){
    for(const [title,list] of spec.groups){
     html+=block(title==='Pelengkap'?'Tambahan':title,list.map(k=>{
      const extra=priceExtra(row,spec,picks,k)
-     return option('data-part',k,partName(group,k),picks.includes(k),extra?'+'+money(extra):'')
+     const soldOut=bread&&!partAvailable(row,k,ingredients)
+     return option('data-part',k,partName(group,k),picks.includes(k),soldOut?'Habis':extra?'+'+money(extra):'',soldOut&&!picks.includes(k))
     }).join(''))
    }
    const focused=dialog.contains(document.activeElement)?document.activeElement:null
@@ -183,7 +198,7 @@ function pos(){
    const draft={...cart}
    if(editing)delete draft[editing]
    draft[item.code]=(draft[item.code]||0)+n
-   const missing=stockShortage(draft,inventory()?.remaining||{})
+   const missing=(bread&&ingredientUnavailable(item,ingredients))||stockShortage(draft,inventory()?.remaining||{})
    el('add-food').disabled=!!missing
    if(missing)el('warning').textContent='Stok kurang · '+missing
   }
@@ -194,7 +209,7 @@ function pos(){
    if(d.variant){
     if(d.variant===row.code)return
     row=catalog.get(d.variant)
-    picks=recipe(row).defaults
+    if(!bread)picks=recipe(row).defaults
    }else if(d.part){
     picks=picks.includes(d.part)?picks.filter(k=>k!==d.part):[...picks,d.part]
    }else if(d.protein){

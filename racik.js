@@ -177,18 +177,6 @@ function sauceMotion(){
   return {clear,pour,sync}
 }
 
-// Each toast piece is cut from the same sheet so the edges line up when it closes.
-const toastTiles=['bakar','biasa','tengah','roti','coklat','stroberi','pandan','srikaya','nanas','beri','keju','kacang']
-function toastCrop(key){
-  const i=toastTiles.indexOf(key),row=Math.floor(i/2)
-  const [y,h]=[[35,219],[278,158],[473,171],[668,150],[843,157],[1023,155]][row]
-  return [i%2*656,y,656,h]
-}
-function toastSprite(key){
-  if(key==='mentega')return '<span class="butter-glaze"></span>'
-  const [x,y,w,h]=toastCrop(key)
-  return '<span aria-hidden="true" class="cutout art-'+key+'" style="aspect-ratio:'+w+'/'+h+';background-image:url(/assets/lapis.webp?v=20261228-1);background-size:200% '+119900/h+'%;background-position:'+x*100/w+'% '+y*100/(1199-h)+'%"></span>'
-}
 function spreadingTool(key){
   // Dry toppings fall onto the toast. The same timing drives the knife and jam reveal.
   if(['coklat','keju','kacang'].includes(key)){
@@ -303,7 +291,7 @@ function mixGroup(title,options,active,change,id){
   const grid=field.lastElementChild
   for(const [value,label,sub,icon,unavailable] of options){
     const el=document.createElement('label')
-    el.innerHTML='<input type="radio" name="'+id+'">'+(icon?sprite(icon):'')+'<span>'+label+(sub?'<small>'+sub+'</small>':'')+'</span>'
+    el.innerHTML='<input type="radio" name="'+id+'">'+(value.group==='biasa'?toastSprite(icon[0]):icon?sprite(icon):'')+'<span>'+label+(sub?'<small>'+sub+'</small>':'')+'</span>'
     const input=el.firstChild
     input.checked=value===active
     input.disabled=!!unavailable
@@ -371,7 +359,7 @@ function prepImage(group){
   if(!key)return
   if(!prepImages.has(key)){
     const img=new Image()
-    img.src=asset(key)
+    img.src=key==='lapis'?toastAtlas:asset(key)
     prepImages.set(key,img)
   }
   return prepImages.get(key)
@@ -954,7 +942,10 @@ function customize(d,editCode){
   note.placeholder=recipe(options[0]).sweet?'Misalnya, panggang lebih garing':'Misalnya, sausnya dipisah'
   photo.src=asset(d.id)
   let row=previous?catalog.get(previous.baseCode||editCode)||previous:options[0]
-  if(!previous&&stockForSelected())row=options.find(option=>availableServings(option,stockForSelected())>0&&!ingredientUnavailable(option,ingredientsForSelected()))||row
+  const isToast=isToastGroup(d.id)
+  const defaultBread=()=>firstToast(options,stockForSelected(),ingredientsForSelected())
+  if(!previous&&isToast)row=defaultBread()
+  else if(!previous&&stockForSelected())row=options.find(option=>availableServings(option,stockForSelected())>0&&!ingredientUnavailable(option,ingredientsForSelected()))||row
   const bandung=d.id==='bakar'
   let floors,side,linked
   function initFloors(){
@@ -965,7 +956,8 @@ function customize(d,editCode){
     floors=[top,linked?[]:bottom].map(keys=>({keys,mix:keys.length===2}))
   }
   initFloors()
-  let picks=previous?.picks||recipe(row).defaults
+  const defaultPicks=()=>isToast?toastMilk(row,ingredientsForSelected()):recipe(row).defaults
+  let picks=previous?.picks||defaultPicks()
   let n=basket[editCode]||1,packed=false,item,submitted=false
   $('#title').textContent=d.name
   custom.style.setProperty('--flavour',d.fill)
@@ -1098,11 +1090,11 @@ function customize(d,editCode){
     choices.innerHTML='<legend>'+title+'</legend><div class="option-grid"></div>'
     for(const {key,price} of bandungFlavors){
       const el=document.createElement('label')
-      const extra=price-bandungFlavors[0].price
+      const stock=toastStock(row,key,stockForSelected(),ingredientsForSelected())
       el.innerHTML='<input name="filling" value="'+key+'" type="'+(active.mix?'checkbox':'radio')+'">'+
-        sprite(key)+'<span>'+parts[key]+(extra?'<small>+'+money(extra)+'</small>':'')+'</span>'
+        toastSprite(key)+'<span>'+toastFlavorName(key)+'<small>'+money(price)+'<br>'+stock.label+'</small></span>'
       const input=el.firstChild
-      input.disabled=!partAvailable(row,key,ingredientsForSelected())
+      input.disabled=stock.empty
       input.checked=active.keys.includes(key)
       input.onchange=()=>{
         if(!active.mix)active.keys=[key]
@@ -1126,13 +1118,17 @@ function customize(d,editCode){
     if(bandung)renderBandung()
     const spec=recipe(row)
     if(!bandung){
-    const available=stockForSelected()
+      const available=stockForSelected()
     const variants=options.map(r=>{
         const base=recipe(r)
         let icon=spec.sweet?base.flavor:null
         if(d.id==='burger')icon=base.protein
         if(d.id==='omelet')icon=base.protein.length?['daging','telur']:'telur'
         if(d.id!=='kebab'&&r.variant.includes('Komplit'))icon=['keju','daging']
+        if(d.id==='biasa'){
+          const key=base.flavor[0],stock=toastStock(r,key,available,ingredientsForSelected())
+          return [r,toastFlavorName(key),money(r.price)+'<br>'+stock.label,icon,stock.empty]
+        }
         const count=recipe(r).sweet&&ingredientUnavailable(r,ingredientsForSelected())?0:availableServings(r,available)
         return [r,r.variant,money(r.price)+(count===null?'':' · '+count+' tersedia'),icon,count===0]
       })
@@ -1198,9 +1194,9 @@ function customize(d,editCode){
   $('#pack').onclick=()=>{motion.clear();packed=!packed;refresh()}
   $('#restart').onclick=()=>{
     motion.clear()
-    row=options[0]
+    row=isToast?defaultBread():options[0]
     initFloors()
-    picks=recipe(row).defaults
+    picks=defaultPicks()
     packed=false
     n=1
     note.value=''

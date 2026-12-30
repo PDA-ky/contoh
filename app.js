@@ -41,7 +41,11 @@ function menuAvailability(){
   if(!label){label=document.createElement('small');label.className='menu-stock';card.querySelector('h3').after(label)}
   const remaining=site?.opening?.remaining
   const variants=menu.filter(row=>row.group===group)
-  const available=remaining?Math.max(...variants.map(row=>ingredientUnavailable(row,ingredientsForSelected())?0:availableServings(row,remaining))):null
+  const available=remaining?Math.max(...variants.map(row=>{
+    // Milk is optional for both breads.
+    const base=isToastGroup(group)?{...row,picks:[]}:row
+    return ingredientUnavailable(base,ingredientsForSelected())?0:availableServings(row,remaining)
+  })):null
   label.textContent=remaining?(group==='kebab'?'Mini '+(remaining['Tortila · Mini']||0)+' · Sedang '+(remaining['Tortila · Sedang']||0)+' · Besar '+(remaining['Tortila · Besar']||0):'Stok tersedia '+available):''
  }
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import {onRequest} from '../functions/api/[action].js'
-import {resolveItem, stockIngredients, stockShortage, availableServings} from '../menu.js'
+import {resolveItem, stockIngredients, stockShortage, availableServings, ingredientRequirements} from '../menu.js'
 
 const db=new DatabaseSync(':memory:')
 db.exec(readFileSync('schema.sql','utf8'))
@@ -150,3 +150,36 @@ assert.equal(closingDetail.system[classic],1)
 assert(closingDetail.openingAt)
 await request('stock',{branch,kind:'Tutup',stock:closing,finance:{actualCash:0,nextChange:0,varianceNote:'Periksa kas dummy'}},409)
 console.log('OK: recipes, branches, opening, combined stock, retry, reservation, cancellation, physical sale, purchases, oversell and reset')
+
+// Exercise both checkout paths with every spread, including the legacy code names.
+const spreads=[
+ ['nanas','nanas','Nanas'],['pandan','pandan','Pandan'],['srikaya-kuning','srikaya','Srikaya'],
+ ['strawberry','stroberi','Strawberry'],['blue-berry','beri','Blue Berry'],['coklat','coklat','Meses'],
+ ['kacang','kacang','Kacang'],['keju','keju','Keju']
+]
+const breads={}
+for(const [slug,key,stock] of spreads){
+ const premium=['keju','kacang'].includes(key)
+ for(const [code,base] of [['roti-biasa-'+slug+'~putih',13000],['bandung-'+key+'/'+key+'~sucok',18000]]){
+  const row=resolveItem(code)
+  assert.equal(row.price,base+(premium?5000:0))
+  assert(ingredientRequirements(row).includes('Selai · '+stock))
+  breads[code]=1
+ }
+}
+Object.assign(initial,{[classic]:20,'Roti · Bandung':20})
+await open(branch)
+for(const action of ['orders','pos'])assert.equal((await request(action,basket(breads))).total,268000)
+for(const key of [classic,'Roti · Bandung'])assert.equal((await current()).remaining[key],4)
+assert.equal(resolveItem('bandung-coklat.keju/beri.kacang~putih.sucok').price,23000)
+db.prepare('UPDATE carts SET opened=0 WHERE branch=?').run(branch)
+Object.assign(initial,{'Selai · Strawberry':'Habis','Selai · Blue Berry':0,'Stok sisa · Susu putih':0})
+await open(branch)
+for(const action of ['orders','pos']){
+ for(const code of ['roti-biasa-strawberry~sucok','bandung-beri/beri~sucok','roti-biasa-nanas~putih']){
+  await request(action,basket({[code]:1}),409)
+ }
+ assert.equal((await request(action,basket({'roti-biasa-nanas~sucok':1,'bandung-pandan/pandan~':1}))).total,31000)
+}
+for(const key of [classic,'Roti · Bandung'])assert.equal((await current()).remaining[key],18)
+console.log('OK: eight spreads per bread, both channels, premium mix, unavailable spreads and optional milk')
