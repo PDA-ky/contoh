@@ -202,3 +202,47 @@ body:has(#custom[open]){overflow:hidden}
 #team .photo-viewer button{position:sticky;top:0;margin:0 auto 8px;background:white}
 .photo-viewer img{width:100%;display:block}
 .photo-viewer::backdrop{background:#0d1814a8}
+
+/* One active bill at a time. Only the strip scrolls horizontally. */
+.ticket-strip{background:white;border-radius:22px;padding:12px 16px 16px;margin-bottom:18px}
+.ticket-strip>.row{margin-bottom:9px;gap:4px}
+.ticket-strip strong{font-size:16px;font-weight:600}
+#team #new-bill{color:var(--deep);background:#e7f7ef;border:0;font-size:14px;gap:5px;padding:9px 13px;min-height:42px}
+#open-bills{display:flex;position:relative;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;gap:9px}
+#team #open-bills button{flex:none;display:grid;text-align:left;justify-content:start;align-content:center;gap:2px;padding:10px 16px;border-radius:16px;min-width:120px;max-width:190px;color:var(--deep);transition:background .2s,color .2s}
+#open-bills b{font-size:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0;max-width:154px}
+#team #open-bills small{font-size:13px;color:inherit;opacity:.88}
+#team #open-bills button[aria-pressed=true]{background:var(--green);color:white;border-color:var(--green)}
+#bill-name,.split-line,.manage-body p,.done h3{overflow-wrap:anywhere}
+#bill #count{flex:none}
+#bill-tools:not([hidden]){display:flex;align-items:center;margin:9px 0 2px;flex-wrap:wrap;gap:5px}
+#team #bill-tools button{font-size:13px;padding:8px 10px;border-radius:14px;min-height:42px;color:var(--deep);background:#f4f8f6;border:0}
+#team #bill-tools #split-bill{background:#e4f6ec}
+#team #bill-tools #remove-bill{color:#a22d1a;background:#fff4f1;margin-left:auto}
+#team #bill-tools button:disabled{opacity:.5}
+body:has(#manage-bill[open]){overflow:hidden}
+#team #manage-bill[open]{display:flex;flex-direction:column;width:min(94vw,480px);overflow:hidden;padding:0;color:#14231e;background:white}
+.manage-body{overflow:auto;overscroll-behavior:contain;padding:22px}
+#team #manage-title{font-size:22px;margin-bottom:16px}
+.manage-body label{font-size:14px;display:block}
+#team #bill-label{width:100%;margin-top:6px;font-size:16px}
+.manage-body p,.split-line small{display:block;font-size:14px;color:#536961;line-height:1.45;margin:9px 0 0}
+.split-line{padding:14px 0 0;margin-top:14px;border-top:1px solid var(--edge)}
+.split-line small{margin:4px 0 9px;font-size:13px}
+.split-line .row{font-size:14px}
+.manage-foot{background:#f6faf8;padding:16px 22px calc(16px + env(safe-area-inset-bottom));border-top:1px solid var(--edge)}
+.manage-foot [role=alert]:not(:empty){display:block;margin-bottom:10px;color:#a22d1a}
+.manage-foot [aria-live]{margin-bottom:14px;font-size:15px}
+.manage-foot [aria-live] .row+.row{margin-top:4px;color:var(--deep)}
+.manage-foot .primary{flex:1}
+@media(max-width:680px){
+ #team #manage-bill[open]{width:100%}
+ .ticket-strip{padding:10px 12px 12px}
+ #team #new-bill{font-size:13px;padding-inline:10px}
+ .ticket-strip strong{font-size:14px}
+ #team #open-bills button{padding:10px;min-width:calc((100% - 18px)/3);max-width:145px}
+ #open-bills b{max-width:119px}
+ #team #new-bill{min-height:44px}
+ #team #bill-tools button{padding-inline:8px}
+ .manage-body{padding:16px}
+}

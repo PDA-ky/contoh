@@ -13,13 +13,18 @@ function pos(){
  view.innerHTML=`<div id="register">
   <div class="shop">
    <div id="outlets"></div>
+   <div role="region" class="ticket-strip" aria-label="Pesanan kasir" id="ticket-strip" hidden>
+    <div class="row"><strong>Pesanan terbuka</strong><button id="new-bill">${icon('plus')} Pesanan baru</button></div>
+    <div id="open-bills" role="group" aria-label="Pilih pesanan"></div>
+   </div>
    <div class="row menu-head"><h3>Daftar menu</h3><div id="categories">${['Semua','Gurih','Manis'].map((name,i)=>'<button aria-pressed="'+(!i)+'" data-group="'+i+'">'+name+'</button>').join('')}</div></div>
    <div id="products">${products.map((r,i)=>`<button class="product" data-food="${r.group}" data-type="${recipe(r).sweet?2:1}" style="--index:${i}">
     ${picture(r.group)}<span class="caption"><span><b>${r.kind}</b><small>Mulai ${money(r.price)}</small></span><span class="add-icon">${icon('plus')}</span></span>
    </button>`).join('')}</div>
   </div>
   <div id="bill" class="tile">
-   <div class="row"><h3>${icon('Pesanan')} Pesanan saat ini</h3><span id="count"></span></div>
+   <div class="row"><h3>${icon('Pesanan')} <span id="bill-name"></span></h3><span id="count"></span></div>
+   <div id="bill-tools" hidden><button id="rename-bill">Ubah nama</button><button id="split-bill">Pisah tagihan</button><button id="remove-bill">Hapus</button></div>
    <div id="lines"></div>
    <div class="row sum"><b>Total</b><strong id="total">Rp0</strong></div>
    <div id="pay-method" role="group" aria-label="Metode pembayaran">
@@ -47,6 +52,7 @@ function pos(){
    <button id="backmenu">Kembali ke menu</button>
   </div>
   <button class="primary" id="dock" hidden></button>
+  <dialog id="manage-bill" aria-labelledby="manage-title"></dialog>
   <dialog id="custom" aria-labelledby="custom-title"></dialog>
  </div>`
  const dialog=el('custom'),cash=el('cash'),lines=el('lines'),pay=el('pay')
@@ -117,6 +123,10 @@ function pos(){
    const row=products.find(r=>r.group===group)
    btn.querySelector('small').textContent=opened&&btn.disabled?'Stok habis':'Mulai '+money(row.price)
   }
+  el('ticket-strip').hidden=el('bill-tools').hidden=branch==='all'
+  el('new-bill').disabled=el('rename-bill').disabled=!opened
+  el('split-bill').disabled=!opened||Object.values(cart).reduce((sum,n)=>sum+n,0)<2
+  if(!opened&&el('manage-bill').open)el('manage-bill').close()
   cash.disabled=!opened
   for(const b of el('denoms').children)b.disabled=!opened||!total
   if(!opened&&dialog.open){dialog.close();notify('Gerobak sudah tutup.')}
@@ -149,8 +159,137 @@ function pos(){
   cash.oninput()
   pulse(el('change'))
  }
- function update(){
-  clearPhoto()
+ // Keep drafts isolated in this register, including any pending payment and retry ID.
+ let sequence=0
+ const newBill=(name,items={})=>({id:++sequence,name:name||'Pesanan '+sequence,items})
+ let active=newBill('',cart)
+ const bills=[active]
+ const amount=items=>Object.entries(items).reduce((sum,[key,n])=>sum+n*resolveItem(key).price,0)
+ const tabs=el('open-bills'),manager=el('manage-bill')
+ function renderBills(count){
+  el('bill-name').textContent=active.name
+  el('split-bill').disabled=count<2||!opened
+  el('split-bill').title=count<2?'Tambahkan minimal dua porsi untuk memisahkan tagihan.':''
+  el('remove-bill').disabled=!count&&bills.length===1
+  tabs.innerHTML=bills.map(b=>'<button data-bill="'+b.id+'" aria-pressed="'+(b===active)+'"><b>'+safe(b.name)+'</b><small>'+money(amount(b.items))+'</small></button>').join('')
+  const tab=tabs.querySelector('[aria-pressed=true]')
+  if(tab)tabs.scrollTo({left:tab.offsetLeft-(tabs.clientWidth-tab.offsetWidth)/2,behavior:motion()?'smooth':'instant'})
+  if(bills.some(b=>Object.keys(b.items).length))lines.dataset.dirty='1'
+  else delete lines.dataset.dirty
+ }
+ function activate(next){
+  if(next===active)return
+  if(bills.includes(active))Object.assign(active,{tender:cash.value,method,proof,receipt})
+  active=next
+  cart=next.items
+  cash.value=next.tender||''
+  setPayment(next.method||'Tunai')
+  receipt=next.receipt||''
+  if(next.proof){
+   preview.src=proof=next.proof
+   zoom.hidden=false
+   hint.textContent='Ketuk foto untuk memperbesar. Periksa nominal dan penerima.'
+  }
+  update(true)
+  lines.scrollTop=0
+ }
+ function retireBill(){
+  const index=bills.indexOf(active)
+  bills.splice(index,1)
+  if(!bills.length)bills.push(newBill())
+  activate(bills.find(b=>Object.keys(b.items).length)||bills[0])
+ }
+ tabs.onclick=e=>{
+  const btn=e.target.closest('[data-bill]')
+  if(!btn||busy)return
+  activate(bills.find(b=>b.id===Number(btn.dataset.bill)))
+  tabs.querySelector('[aria-pressed=true]').focus({preventScroll:true})
+ }
+ el('remove-bill').onclick=()=>run(async()=>{
+  if(total&&!await syababUI.confirm({type:'warning',title:'Hapus pesanan ini?',message:active.name+' · '+money(total)+' akan dihapus dari kasir.',cancelText:'Kembali',confirmText:'Hapus pesanan',danger:true}))return
+  retireBill()
+  scrollToPart('register')
+ })
+ function manage(mode){
+  if(busy||!opened)return
+  const split=mode==='split',rename=mode==='rename'
+  const counts=keys.map(()=>0)
+  manager.innerHTML='<div class="manage-body"><h3 id="manage-title">'+(split?'Pisah tagihan':rename?'Ubah nama':'Pesanan baru')+'</h3>'+
+   '<label for="bill-label">Nama pelanggan atau meja</label><input id="bill-label" maxlength="40" autocomplete="off" placeholder="Contoh: Meja 2">'+
+   (split?'<p>Pilih porsi dari '+safe(active.name)+' untuk tagihan baru. Sisakan minimal satu porsi di tagihan asal.</p>'+
+    keys.map((key,i)=>{
+     const r=resolveItem(key)
+     return '<div class="split-line" data-index="'+i+'"><b>'+safe(r.kind+' '+r.variant)+'</b><small>'+safe([r.detail,r.note].filter(Boolean).join(' · '))+'</small><div class="row"><span>'+cart[key]+' × '+money(r.price)+'</span>'+qty(0,r.kind)+'</div></div>'
+    }).join('')+(proof||paid?'<p>Nominal berubah. Isi ulang pembayaran untuk kedua tagihan.</p>':''):'')+
+   '</div><div class="manage-foot">'+(split?'<div aria-live="polite"><div class="row">Sisa tagihan asal<b id="left-total"></b></div><div class="row">Tagihan baru<b id="new-total"></b></div></div>':'')+
+   '<small role="alert"></small><div class="row"><button data-cancel>Batal</button><button class="primary" data-apply>'+(split?'Pisahkan':rename?'Simpan nama':'Buka pesanan')+'</button></div></div>'
+  const label=el('bill-label'),apply=manager.querySelector('[data-apply]')
+  let nextNumber=sequence+1
+  while(bills.some(b=>b.name.toLowerCase()==='pesanan '+nextNumber))nextNumber++
+  label.value=rename?active.name:'Pesanan '+nextNumber
+  function validate(){
+   const name=label.value.trim()
+   const duplicate=bills.some(b=>(!rename||b!==active)&&b.name.toLowerCase()===name.toLowerCase())
+   const error=!name?'Isi nama pesanan.':duplicate?'Nama sudah dipakai. Pilih nama lain.':''
+   manager.querySelector('[role=alert]').textContent=error
+   apply.disabled=!!error
+   if(!split)return
+   const sum=counts.reduce((value,n,i)=>value+n*resolveItem(keys[i]).price,0)
+   el('left-total').textContent=money(total-sum)
+   el('new-total').textContent=money(sum)
+   if(sum===0||sum===total)apply.disabled=true
+   manager.querySelectorAll('.split-line').forEach((row,i)=>{
+    row.querySelector('.counter b').textContent=counts[i]
+    row.querySelector('[data-step="-1"]').disabled=!counts[i]
+    row.querySelector('[data-step="1"]').disabled=counts[i]>=cart[keys[i]]
+   })
+  }
+  label.oninput=validate
+  label.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)apply.click()}
+  manager.onclick=e=>{
+   const btn=e.target.closest('button')
+   if(!btn||busy||!manager.open)return
+   if(btn.hasAttribute('data-cancel'))return manager.close()
+   if(btn.dataset.step){
+    const i=Number(btn.closest('.split-line').dataset.index)
+    counts[i]+=Number(btn.dataset.step)
+    return validate()
+   }
+   if(btn!==apply||apply.disabled)return
+   const name=label.value.trim()
+   manager.close()
+   if(rename){
+    active.name=name
+    update(true)
+    return
+   }
+   const next=newBill(name)
+   if(split){
+    counts.forEach((n,i)=>{
+     if(!n)return
+     const key=keys[i]
+     next.items[key]=n
+     cart[key]-=n
+     if(!cart[key])delete cart[key]
+    })
+    cash.value=''
+    clearPhoto()
+    receipt=''
+   }
+   bills.push(next)
+   activate(next)
+   scrollToPart(split?'bill':'register')
+  }
+  validate()
+  manager.showModal()
+  label.focus()
+  label.select()
+ }
+ el('new-bill').onclick=()=>manage('new')
+ el('rename-bill').onclick=()=>manage('rename')
+ el('split-bill').onclick=()=>manage('split')
+ function update(restore=false){
+  if(!restore){clearPhoto();receipt=''}
   keys=Object.keys(cart)
   let count=0
   total=0
@@ -163,15 +302,14 @@ function pos(){
     <div class="row">${qty(n,r.kind)}<b>${money(n*r.price)}</b></div>
    </div>`
   }).join('')||'<div class="empty">'+icon('Pesanan')+'<b>Pesanan masih kosong</b><p>Pilih menu untuk mulai.</p></div>'
-  if(count)lines.dataset.dirty='1'
-  else {delete lines.dataset.dirty;cash.value=''}
+  if(!count)cash.value=''
+  renderBills(count)
   el('count').textContent=count+' item'
   el('total').textContent=money(total)
   el('dock').hidden=!count
   el('dock').innerHTML=icon('Pesanan')+'<span>Lihat pesanan · '+count+'</span><b>'+money(total)+'</b>'
   const higher=[10000,20000,50000,100000,150000,200000,Math.ceil((total+1)/50000)*50000].filter(v=>v>total)
   el('denoms').innerHTML=[total,...new Set(higher.sort((a,b)=>a-b))].slice(0,4).map((v,i)=>'<button data-value="'+v+'" '+(!total?'disabled':'')+'>'+(i?compact(v):'Pas')+'</button>').join('')
-  receipt=''
   change()
  }
  lines.onclick=e=>{
@@ -333,22 +471,20 @@ function pos(){
   if(pay.disabled||!opened||!total||(transfer?!proof:paid<total))return
   const back=paid-total,paidAtSale=paid
   if(transfer){
-   if(!await syababUI.confirm({type:'warning',title:'Dana sudah masuk?',message:branches[branch]+' · '+money(total)+'\nPeriksa mutasi rekening penerima. Foto bukti saja belum memastikan pembayaran.',confirmText:'Dana sudah masuk',cancelText:'Periksa lagi'}))return
-  }else if(!await syababUI.confirm({type:'warning',title:'Konfirmasi pembayaran tunai',message:branches[branch]+'\nTotal '+money(total)+'\nTunai '+money(paid)+'\nKembalian '+money(back)+'\n\nPembayaran sudah diterima?',confirmText:'Pembayaran diterima',cancelText:'Periksa lagi'}))return
+   if(!await syababUI.confirm({type:'warning',title:'Dana sudah masuk?',message:active.name+' · '+branches[branch]+' · '+money(total)+'\nPeriksa mutasi rekening penerima. Foto bukti saja belum memastikan pembayaran.',confirmText:'Dana sudah masuk',cancelText:'Periksa lagi'}))return
+  }else if(!await syababUI.confirm({type:'warning',title:'Konfirmasi pembayaran tunai',message:active.name+' · '+branches[branch]+'\nTotal '+money(total)+'\nTunai '+money(paid)+'\nKembalian '+money(back)+'\n\nPembayaran sudah diterima?',confirmText:'Pembayaran diterima',cancelText:'Periksa lagi'}))return
   receipt||=crypto.randomUUID()
   register.inert=true
   try{
-   const photo=proof
-   const result=await api('pos',{items:cart,branch,id:receipt,method,...(transfer?{confirmed:true,confirmedTotal:total,proof:photo}:{})})
-   cart={}
-   update()
+   const photo=proof,name=active.name
+   const result=await api('pos',{items:cart,branch,id:receipt,name,method,...(transfer?{confirmed:true,confirmedTotal:total,proof:photo}:{})})
+   retireBill()
    if(transfer){
-    setPayment('Tunai')
     showTransferReceipt(result.number,branch,result.total,photo)
     await refresh(true)
     return
    }
-   dialog.innerHTML='<div class="done"><h3>'+safe(result.number)+' tersimpan</h3><p>Tunai '+money(paidAtSale)+' · Total '+money(result.total)+'</p><b>Kembalian '+money(back)+'</b><button class="primary">Transaksi berikutnya</button></div>'
+   dialog.innerHTML='<div class="done"><h3>'+safe(result.number+' · '+name)+' tersimpan</h3><p>Tunai '+money(paidAtSale)+' · Total '+money(result.total)+'</p><b>Kembalian '+money(back)+'</b><button class="primary">Transaksi berikutnya</button></div>'
    dialog.onclick=()=>{closeSheet();scrollToPart('register')}
    dialog.showModal()
    await refresh(true)
