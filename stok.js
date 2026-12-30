@@ -91,7 +91,7 @@ function stock(showFirst=false,edit){
     ${figures?'<details class="report-calculation"><summary>Lihat perhitungan stok</summary>'+figures+'</details>':''}
     ${detail?.expenses?closingList(detail.expenses,detail.wages):''}
     ${detail?.finance?'<details class="report-calculation"><summary>Lihat hasil usaha dan kas</summary>'+Object.entries({
-      'Uang laku':detail.finance.sales,'Tunai':detail.finance.cashSales,'QRIS':detail.finance.qrisSales,
+      'Uang laku':detail.finance.sales,'Tunai':detail.finance.cashSales,'QRIS':detail.finance.qrisSales,'Transfer':detail.finance.transferSales||0,
       'Pengeluaran':detail.finance.cashExpenses+detail.finance.otherExpenses,'Gaji hari ini':detail.finance.salaryTotal,
       'Gaji dibayar':detail.finance.salaryPaidCash+detail.finance.salaryPaidOther,'Gaji disimpan':detail.finance.salarySaved,
       'Selisih kas':detail.finance.difference,'Uang pecah besok':detail.finance.nextChange,'Setoran tunai':detail.finance.deposit,
@@ -174,7 +174,7 @@ function stock(showFirst=false,edit){
     '<div class="expense-quick"><label>Nama produk<input id="expense-name" maxlength="100" placeholder="Contoh: Telur"></label><label>Harga (Rp)<input id="expense-amount" type="number" inputmode="numeric" placeholder="28000" min="1" max="999999999"></label><button type="button" id="expense-save">Tambah dari kas</button></div>'+
     '<h4>Rekap kas otomatis</h4><div class="finance-lines">'+[
     ['Uang laku',t.sales],['Total gaji',t.salaryTotal],
-    ['Kas awal',t.openingCash],['Penjualan tunai',t.cashSales],['Penjualan QRIS',t.qrisSales],['Pengeluaran dari kas',t.cashExpenses],['Gaji dibayar dari kas',t.salaryPaidCash],['Gaji disimpan',t.salarySaved],['Kas seharusnya',t.expectedCash]
+    ['Kas awal',t.openingCash],['Penjualan tunai',t.cashSales],['Penjualan QRIS',t.qrisSales],['Transfer',t.transferSales||0],['Pengeluaran dari kas',t.cashExpenses],['Gaji dibayar dari kas',t.salaryPaidCash],['Gaji disimpan',t.salarySaved],['Kas seharusnya',t.expectedCash]
    ].map(([name,n])=>'<div><span>'+name+'</span><b>'+money(n)+'</b></div>').join('')+'</div>'+
    (result.payrollWarning?'<p class="finance-warning">'+safe(result.payrollWarning)+'</p>':'')+
    (workers?'<details><summary>Absensi dan pilihan gaji</summary><ul>'+workers+'</ul></details>':'')+

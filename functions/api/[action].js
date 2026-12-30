@@ -173,7 +173,7 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
  }
  check(r.method==='POST'&&r.headers.get('Origin')===new URL(r.url).origin&&r.headers.get('Content-Type')?.startsWith('application/json'), 'Permintaan ditolak.',403)
  const raw=await r.text()
- check(raw.length<=(action==='track'?1450000:action==='settings'?350000:action==='shift'?250000:32000))
+ check(raw.length<=(action==='track'||action==='pos'?1450000:action==='settings'?350000:action==='shift'?250000:32000))
  const d=JSON.parse(raw)
  const now=Math.floor(Date.now()/1000)
  async function throttle(max){
@@ -323,7 +323,7 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
  const b=d.branch
  const finance=user?.branch==='finance'
  const boss=user?.branch==='all'||finance
- check(!finance||['data','operations','shift','targets','finance','attendancePhoto','settings'].includes(action),'Akses baca saja.',403)
+ check(!finance||['data','operations','shift','targets','finance','attendancePhoto','settings','transferProof'].includes(action),'Akses baca saja.',403)
  const siteExists=typeof b==='string'&&!!(await stmt('SELECT 1 FROM carts WHERE branch=?',b).first())
  check(siteExists||(boss&&b==='all'&&['data','operations','settings'].includes(action)),'Gerobak tidak tersedia.',403)
  check(!user||boss||user.branch===b,'Gerobak tidak sesuai.',403)
@@ -420,7 +420,7 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   const pay=payrollReady?unique.map(w=>({email:w.email,name:w.name,amount:rateEach,choice:pref[w.email]||'Simpan'})):[]
   const amount=key=>cashRows.find(r=>r.method===key)?.total||0
   const expense=key=>expenses.reduce((sum,row)=>sum+(row.source===key?row.amount:0),0)
-  const totals=closingTotals({openingCash:opening.opening_cash||0,cashSales:amount('Tunai'),qrisSales:amount('QRIS'),
+  const totals=closingTotals({openingCash:opening.opening_cash||0,cashSales:amount('Tunai'),qrisSales:amount('QRIS'),transferSales:amount('Transfer'),
    cashExpenses:expense('Kas'),otherExpenses:expense('Lainnya'),salaryTotal:pay.reduce((n,p)=>n+p.amount,0),
    salaryPaidCash:pay.filter(p=>p.choice==='Ambil').reduce((n,p)=>n+p.amount,0),
    oldSalaryPayoutCash:oldPayouts?.amount||0,actualCash,nextChange})
@@ -494,7 +494,7 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
    const before=JSON.parse(shift.summary||'{}')
    const salaryTotal=d.entries.reduce((n,x)=>n+x.amount,0)
    const salaryPaidCash=d.entries.filter(x=>x.choice==='Ambil').reduce((n,x)=>n+x.amount,0)
-   const after=closingTotals({openingCash:before.openingCash,cashSales:before.cashSales,qrisSales:before.qrisSales,
+   const after=closingTotals({openingCash:before.openingCash,cashSales:before.cashSales,qrisSales:before.qrisSales,transferSales:before.transferSales,
     cashExpenses:before.cashExpenses,otherExpenses:before.otherExpenses,oldSalaryPayoutCash:before.oldSalaryPayoutCash,
     salaryTotal,salaryPaidCash,actualCash:shift.actual_cash,nextChange:shift.next_change})
    after.payrollReady=true;after.payrollVerified=true
@@ -628,6 +628,12 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   }else check(false)
   return reply({...panel,today,now})
  }
+ if(action==='transferProof'){
+  check(Number.isSafeInteger(d.id)&&siteExists,'Transaksi tidak valid.')
+  const order=await stmt("SELECT proof FROM orders WHERE id=? AND branch=? AND method='Transfer' AND tracking IS NULL AND paid=1",d.id,b).first()
+  check(order?.proof,'Foto transfer tidak tersedia.',404)
+  return reply(order)
+ }
  if(action==='proof'){
   const order=await stmt('SELECT proof,proof_ref FROM orders WHERE id=? AND branch=? AND reported=1',d.id,b).first()
   check(order?.proof,'Bukti tidak tersedia.',404)
@@ -636,6 +642,13 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
  if(action==='orders'||action==='pos'){
   const pos=action==='pos'
   if(!pos)await throttle(25)
+  const method=pos?(d.method??'Tunai'):'QRIS'
+  const transfer=method==='Transfer'
+  if(pos)check(['Tunai','Transfer'].includes(method),'Metode kasir tidak valid.')
+  if(transfer){
+   check(d.confirmed===true,'Periksa dana masuk sebelum mencatat transfer.')
+   check(validProof(d.proof)&&d.proof.startsWith('data:image/jpeg;base64,'),'Lampirkan foto bukti transfer yang valid.')
+  }
   check(typeof d.id==='string'&&/^[a-f0-9-]{32,40}$/.test(d.id))
   const entries=Object.entries(d.items||{})
   check(entries.length&&entries.length<=60)
@@ -653,6 +666,7 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   const name=String(d.name||'').trim().slice(0,60)
   const address=String(d.address||'').trim().slice(0,400)
   check(pos||(name&&/^(?:\+62|62|0)8[0-9]{7,11}$/.test(d.phone)&&['pickup','delivery'].includes(d.service)&&(d.service!=='delivery'||address.length>=5)))
+  if(transfer)check(d.confirmedTotal===total,'Total berubah. Periksa kembali nominal transfer.',409)
   const ticket=(pos?'pos':'web')+d.id
   const existing=await stmt('SELECT id FROM orders WHERE ticket=? AND branch=?',ticket,b).first()
   if(!existing){
@@ -666,8 +680,8 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   const fee=pos||d.service==='pickup'?0:null
   // The balance check and reservation share one SQLite write statement.
   const needed=JSON.stringify(usage)
-  const inserted=await stmt(`INSERT INTO orders(ticket,branch,source,customer,phone,address,service,items,total,state,tracking,fee,method,paid,note,opening_id,stock_use)
-    SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,r.id,?
+  const inserted=await stmt(`INSERT INTO orders(ticket,branch,source,customer,phone,address,service,items,total,state,tracking,fee,method,paid,note,opening_id,stock_use,proof,proof_ref)
+    SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,r.id,?,?,?
     FROM carts c JOIN reports r ON r.id=(SELECT max(id) FROM reports WHERE branch=c.branch AND kind='Buka')
     WHERE c.branch=? AND c.opened=1 AND NOT EXISTS (
       SELECT 1 FROM json_each(?) need
@@ -675,9 +689,9 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
       WHERE need.value>coalesce(balance.remaining,0)
     ) ON CONFLICT(ticket) DO NOTHING`,
     ticket,b,pos?'Kasir · '+user.name:'Web',name||'Pelanggan',pos?'':d.phone,pos?'':address,
-    pos?'pickup':d.service,JSON.stringify(items),total,pos?'Selesai':'Baru',key,fee,pos?'Tunai':'QRIS',+pos,
-    String(d.note||'').trim().slice(0,240),needed,b,needed).run()
-  const order=await stmt('SELECT id,total,tracking FROM orders WHERE ticket=? AND branch=?',ticket,b).first()
+    pos?'pickup':d.service,JSON.stringify(items),total,pos?'Selesai':'Baru',key,fee,method,+pos,
+    String(d.note||'').trim().slice(0,240),needed,transfer?d.proof:null,transfer?crypto.randomUUID():null,b,needed).run()
+  const order=await stmt('SELECT id,total,tracking,method FROM orders WHERE ticket=? AND branch=?',ticket,b).first()
   if(!order){
    const [cart]=await cartStatus(list,b,now,true)
    check(cart?.opened,'Gerobak sedang tutup. Silakan pilih gerobak lain.',409)
@@ -685,6 +699,7 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
    const missing=Object.keys(usage).find(k=>usage[k]>(cart.opening.remaining[k]||0))
    check(false,missing?'Stok '+missing.replace(' · ',' ')+' tidak cukup. Kurangi jumlah atau ganti menu.':'Stok berubah. Periksa kembali pesanan.',409)
   }
+  if(pos)check(order.method===method&&order.total===total,'Transaksi sudah tercatat dengan pembayaran berbeda. Periksa riwayat pesanan.',409)
   if(!pos&&inserted.meta?.changes&&waitUntil)waitUntil(signalOrders(stmt,list,b,now).catch(()=>console.warn('Push delivery unavailable')))
   return reply({number:'KS-'+order.id,total:order.total,key:order.tracking})
  }

@@ -958,6 +958,8 @@ function customize(d,editCode){
   initFloors()
   const defaultPicks=()=>isToast?toastMilk(row,ingredientsForSelected()):recipe(row).defaults
   let picks=previous?.picks||defaultPicks()
+  let heat=previous?previous.heat||'':defaultHeat(row,ingredientsForSelected())
+  if(heat)picks=heatPicks(row,picks,heat)
   let n=basket[editCode]||1,packed=false,item,submitted=false
   $('#title').textContent=d.name
   custom.style.setProperty('--flavour',d.fill)
@@ -990,7 +992,9 @@ function customize(d,editCode){
     announce(add.textContent)
   }
   function refresh(){
-    item=compose(row,picks)
+    item=compose(row,picks,heat)
+    for(const btn of box.querySelectorAll('[data-heat]'))btn.setAttribute('aria-pressed',String(btn.dataset.heat===heat))
+    if(box.querySelector('.heat-description'))box.querySelector('.heat-description').textContent=heat?heatLevels[heat].hint:'Saus diatur sendiri'
     const pending=bandung?floors.findIndex((f,i)=>(!i||!linked)&&f.keys.length!==(f.mix?2:1)):-1
     const unavailable=ingredientUnavailable(item,ingredientsForSelected())
     finish.disabled=pending!==-1||!!unavailable
@@ -1007,6 +1011,7 @@ function customize(d,editCode){
     const sauces=activeSauces()
     motion.sync(sauces)
     showLayers(item,packed)
+    $('.stacked').dataset.heat=heat
     if($('#repour'))$('#repour').disabled=!sauces.length
     announce(item.detail+'. '+money(item.price))
   }
@@ -1154,6 +1159,27 @@ function customize(d,editCode){
     hint.className='mix-hint'
     hint.textContent='Ketuk untuk pasang atau lepas. Seret gambar ke racikan untuk menambah.'
     box.append(hint)
+    if(!spec.sweet){
+      const field=document.createElement('fieldset')
+      field.className='heat-options'
+      field.innerHTML='<legend>Tingkat kepedasan</legend><div class="option-grid"></div><p class="heat-description" aria-live="polite"></p>'
+      for(const [key,level] of Object.entries(heatLevels)){
+        const btn=document.createElement('button')
+        btn.type='button'
+        btn.dataset.heat=key
+        btn.disabled=!canSeason(row,key,ingredientsForSelected())
+        btn.innerHTML='<span>'+level.name+(btn.disabled?'<small>Saus habis</small>':'')+'</span>'
+        btn.onclick=()=>{
+          heat=key
+          picks=heatPicks(row,picks,key)
+          motion.clear()
+          refresh()
+          replay()
+        }
+        field.querySelector('.option-grid').append(btn)
+      }
+      box.append(field)
+    }
     for(const [name,keys] of spec.groups){
       const field=document.createElement('fieldset')
       field.innerHTML='<legend>'+name+'</legend><div class="option-grid"></div>'
@@ -1177,6 +1203,7 @@ function customize(d,editCode){
         btn.disabled=!picks.includes(key)&&!partAvailable(row,key,ingredientsForSelected())
         if(btn.disabled)btn.title='Bahan sedang habis di gerobak ini'
         btn.onclick=()=>{
+          if(sauceGroup&&!spec.sweet)heat=''
           picks=picks.includes(key)?picks.filter(k=>k!==key):[...picks,key]
           refresh()
           if(sauceGroup&&picks.includes(key))motion.pour([key])
@@ -1197,6 +1224,8 @@ function customize(d,editCode){
     row=isToast?defaultBread():options[0]
     initFloors()
     picks=defaultPicks()
+    heat=defaultHeat(row,ingredientsForSelected())
+    if(heat)picks=heatPicks(row,picks,heat)
     packed=false
     n=1
     note.value=''

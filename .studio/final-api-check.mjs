@@ -158,3 +158,29 @@ unread=[]
 await simulate()
 assert.equal(shown[1].options.data.page,'Pesanan')
 console.log('OK: simulated salary and order push notifications')
+
+// Counter transfers require explicit verification and are never counted as cash.
+await call('openCart',{branch,openingCash:0,changeSource:''})
+const shift=db.prepare('SELECT max(id) id FROM reports WHERE branch=?').get(branch).id
+await call('stock',{...short,openingId:shift,stock:{...counts,'Protein · Daging burger':5}})
+const spicy='burger-daging-abon~daging.selada.timun.tomat.abon.merah.pedas.mayo!sangat'
+const transfer={branch,id:crypto.randomUUID(),method:'Transfer',confirmed:true,confirmedTotal:12000,
+ proof:'data:image/jpeg;base64,'+Buffer.from([255,216,255,224,0,255,217]).toString('base64'),items:{[spicy]:1}}
+for(const invalid of [{proof:''},{proof:'data:image/jpeg;base64,AAAA'},{confirmed:false},{method:'Lainnya'},{items:{[spicy.replace('!sangat','!tidak')]:1}}]){
+ await call('pos',{...transfer,...invalid},'harun',400)
+}
+await call('pos',{...transfer,confirmedTotal:100},'harun',409)
+const sale=await call('pos',transfer,'harun')
+assert.equal((await call('pos',transfer,'harun')).number,sale.number)
+await call('pos',{...transfer,method:'Tunai'},'harun',409)
+const lookup={branch,id:Number(sale.number.slice(3))}
+await call('transferProof',{...lookup,branch:'aphen'},'harun',403)
+await call('transferProof',lookup,'anon',401)
+assert.equal((await call('transferProof',lookup,'finance')).proof,transfer.proof)
+assert.match(db.prepare('SELECT items FROM orders WHERE id=?').get(lookup.id).items,/Sangat pedas/)
+await call('pos',{branch,id:crypto.randomUUID(),items:{'kebab-kecil~daging.merah!tidak':1}},'harun')
+await call('orders',{branch,id:crypto.randomUUID(),name:'Uji',phone:'081234567890',service:'pickup',items:{'omelet-abon~abon.merah.pedas.mayo!sedang':1}})
+await call('stock',{branch,kind:'Tutup',stock:initial,openingId:shift,finance:{actualCash:12000,nextChange:0,varianceNote:''}})
+const totals=JSON.parse(db.prepare('SELECT summary FROM shift_finance WHERE opening_id=?').get(shift).summary)
+for(const [k,v] of Object.entries({sales:24000,cashSales:12000,qrisSales:0,transferSales:12000,expectedCash:12000,difference:0}))assert.equal(totals[k],v,k)
+console.log('OK: manual transfer, scoped photo, retry, sauce validation, web order and cash separation')

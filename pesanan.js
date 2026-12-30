@@ -166,6 +166,7 @@ function ticketButtons(o){
   ${live&&!next?'<p>'+(o.received?'Pelanggan sudah menerima pesanan.':'Menunggu konfirmasi penerimaan pelanggan.')+'</p>':''}
   ${locked?'<small>Pembuatan dimulai setelah dana masuk dikonfirmasi.</small>':''}
  </div>`:''}
+ ${o.method==='Transfer'&&o.proof_ref?'<div class="bill-info"><button data-transfer-proof>Transfer · Lihat bukti</button></div>':''}
  <div class="row ticket-total"><span>${o.tracked&&o.fee===null?'Subtotal produk':'Total pesanan'}</span><b>${money(amount)}</b></div>
  ${staff&&(cancel||next)?'<div class="ticket-actions">'+(cancel?'<button data-status="Batal">Batal</button>':'')+(next?'<button class="primary" data-status="'+next[1]+'" '+(locked?'disabled':'')+'>'+next[0]+icon('arrow')+'</button>':'')+'</div>':''}`
 }
@@ -203,12 +204,16 @@ function reviewProof(o){
  })
 }
 async function processOrder(e){
- const btn=e.type==='submit'?e.target.querySelector('button'):e.target.closest('[data-status],[data-proof]')
+ const btn=e.type==='submit'?e.target.querySelector('button'):e.target.closest('[data-status],[data-proof],[data-transfer-proof]')
  if(!btn)return
  e.preventDefault()
  const id=Number(btn.closest('[data-ticket]').dataset.ticket)
  const o=data.orders.find(item=>item.id===id)
  if(!o||busy)return
+ if(btn.hasAttribute('data-transfer-proof'))return run(async()=>{
+  const {proof}=await api('transferProof',{id,branch:o.branch})
+  showTransferReceipt('KS-'+id,o.branch,o.total,proof)
+ })
  const body={id,branch:o.branch,before:o.state}
  let action='status',message=body.state=btn.dataset.status
  if(e.type==='submit'){

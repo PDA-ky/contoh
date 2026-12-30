@@ -127,13 +127,32 @@ function toastLayers([upper,lower],milk){
   const spread=keys=>[...(keys.some(k=>k==='coklat'||k==='keju')?['mentega']:[]),...keys]
   return ['roti',...(lower?[...spread(lower),'tengah']:[]),...spread(upper),...milk,'tutup']
 }
-function compose(row,chosen){
+// Older saved orders and custom sauce combinations have no level suffix.
+const heatLevels={
+  tidak:{name:'Tidak pedas',hint:'Saus tomat saja',sauces:['merah']},
+  sedang:{name:'Sedang',hint:'Semua saus, sedikit',sauces:['merah','pedas','mayo']},
+  pedas:{name:'Pedas',hint:'Banyak saus cabai',sauces:['merah','pedas','mayo']},
+  sangat:{name:'Sangat pedas',hint:'Ekstra banyak saus cabai',sauces:['merah','pedas','mayo']}
+}
+function heatPicks(row,picks,level){
+  const {sauces}=recipe(row)
+  return [...picks.filter(k=>!sauces.includes(k)),...heatLevels[level].sauces]
+}
+function canSeason(row,level,stock){
+  return heatLevels[level].sauces.every(k=>partAvailable(row,k,stock))
+}
+function defaultHeat(row,stock){
+  if(recipe(row).sweet)return ''
+  return ['sedang','tidak'].find(key=>canSeason(row,key,stock))||''
+}
+function compose(row,chosen,heat=''){
   const spec=recipe(row)
   const picks=spec.keys.filter(k=>chosen.includes(k))
   if(row.group!=='kebab'&&spec.protein.some(k=>!picks.includes(k)))return
   if(['kebab','burger'].includes(row.group)&&!picks.some(k=>k==='daging'||k==='telur'))return
   const additions=picks.reduce((sum,key)=>sum+priceExtra(row,spec,picks,key),0)
   const milk=spec.sauces.filter(k=>picks.includes(k))
+  if(heat&&(spec.sweet||!Object.hasOwn(heatLevels,heat)||milk.join()!==heatLevels[heat].sauces.join()))return
   const layers=spec.base==='roti'?toastLayers(spec.fillings,milk):[spec.base,...spec.flavor,
     ...['selada','timun','tomat','daging','telur','keju','abon',...spec.sauces].filter(k=>picks.includes(k)),
     ...(spec.top?[spec.top]:[])]
@@ -141,7 +160,8 @@ function compose(row,chosen){
     ['Atas · '+flavorNames(spec.fillings[0]),'bawah · '+flavorNames(spec.fillings[1]),...(spec.butter?['Mentega']:[]),...milk.map(k=>parts[k])]:
     layers.slice(1,spec.top?-1:undefined).map(k=>partName(row.group,k))
   if(!spec.sauces.some(k=>picks.includes(k)))description.push(spec.sweet?'Tanpa susu':'Tanpa saus')
-  return {...row,baseCode:row.code,code:row.code+'~'+picks.join('.'),picks,layers,
+  if(heat)description.unshift(heatLevels[heat].name+' ('+heatLevels[heat].hint.toLowerCase()+')')
+  return {...row,baseCode:row.code,code:row.code+'~'+picks.join('.')+(heat?'!'+heat:''),heat,picks,layers,
     detail:description.join(', '),price:row.price+additions,additions}
 }
 function partName(group,key){
@@ -168,7 +188,8 @@ function resolveItem(code){
   const [base,ingredients]=code.split('~')
   const row=catalog.get(base)||bandungFromCode(base)
   if(!row||ingredients===undefined)return
-  const item=compose(row,ingredients.split('.'))
+  const [partsCode,heat]=ingredients.split('!')
+  const item=compose(row,partsCode.split('.'),heat)
   if(item?.code===code)return item
 }
 // Only items counted individually on the opening checklist are sold by unit.

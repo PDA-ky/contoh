@@ -177,3 +177,28 @@ body:has(#custom[open]){overflow:hidden}
 #custom:has(.pos-toast-preview) .option-group>div:has(.cutout){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));align-items:stretch}
 #team #custom .option-group button:has(.cutout){border-radius:16px;gap:4px;padding:10px 3px;white-space:normal;line-height:1.2}
 #custom .option-group button .cutout{width:min(80%,88px)}
+
+#custom .option-group>div:has([data-heat]),#pay-method,.proof-actions,.transfer-receipt>div:not([hidden]){
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:stretch
+}
+#team #custom [data-heat]{border-radius:16px;white-space:normal;line-height:1.3;min-height:62px;gap:3px}
+#pay-method{padding:4px;border-radius:18px;background:#f0f5f2;margin-bottom:16px}
+#team #pay-method button{min-height:42px;background:transparent;border:none;color:var(--deep);border-radius:14px}
+#team #pay-method [aria-pressed=true]{background:var(--green);color:white;box-shadow:0 3px 8px #087e551f}
+#proof-panel:not([hidden]),.transfer-receipt[open]{display:grid;gap:12px}
+#team #bill [hidden],#team .transfer-receipt [hidden]{display:none}
+#proof-panel{font-size:14px;margin-bottom:14px}
+#proof-panel small,.transfer-receipt small{line-height:1.45;font-size:13px;color:#52645c}
+#team .proof-actions button,.transfer-receipt a{font-size:14px;padding:10px 4px;min-height:44px;border:1px solid #cce5d9;border-radius:15px;color:var(--deep);background:#f5fbf8}
+#team dialog.transfer-receipt{width:min(412px,94vw);max-height:92dvh;overflow:auto;margin:auto;border:0;border-radius:24px;background:white;padding:22px;text-align:center;color:inherit;box-shadow:0 16px 64px #06291c36}
+.transfer-receipt::backdrop{background:#102c245c;backdrop-filter:blur(4px)}
+.transfer-receipt strong{font-size:24px;color:var(--green)}
+.transfer-receipt a{display:grid;place-items:center;text-decoration:none}
+#proof-preview,.transfer-receipt img{width:100%;object-fit:contain;height:clamp(100px,19dvh,160px);background:#f2f5f4;border-radius:12px}
+.transfer-receipt img{height:min(37dvh,320px)}
+
+#team .proof-zoom{padding:0;border:0;cursor:zoom-in;border-radius:12px;overflow:hidden}
+#team dialog.photo-viewer{width:min(720px,96vw);padding:12px;max-height:94dvh;overflow:auto}
+#team .photo-viewer button{position:sticky;top:0;margin:0 auto 8px;background:white}
+.photo-viewer img{width:100%;display:block}
+.photo-viewer::backdrop{background:#0d1814a8}

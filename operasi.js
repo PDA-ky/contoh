@@ -176,7 +176,7 @@ async function loadFinance(id,auto){
   const summary=history.filter(h=>h.closed_at).slice(0,10).map(h=>{
    const s=h.summary?JSON.parse(h.summary):null
    return '<article class="finance-report"><div class="row"><b>'+date(h.closed_at)+'</b><span class="tag '+(h.status==='Selesai'?'open':'')+'">'+safe(h.status)+'</span></div>'+
-   (s?'<div class="finance-lines">'+[['Uang laku',s.sales],['Tunai',s.cashSales],['QRIS',s.qrisSales],['Pengeluaran',s.cashExpenses+s.otherExpenses],['Gaji hari ini',s.salaryTotal],['Gaji disimpan',s.salarySaved],['Kas seharusnya',s.expectedCash],['Kas aktual',s.actualCash],['Selisih',s.difference],['Uang pecah besok',s.nextChange],['Setoran tunai',s.deposit],[s.resultLabel,s.operatingResult]].map(([k,v])=>'<div><span>'+safe(k)+'</span><b>'+money(v)+'</b></div>').join('')+'</div>':'')+
+   (s?'<div class="finance-lines">'+[['Uang laku',s.sales],['Tunai',s.cashSales],['QRIS',s.qrisSales],['Transfer',s.transferSales||0],['Pengeluaran',s.cashExpenses+s.otherExpenses],['Gaji hari ini',s.salaryTotal],['Gaji disimpan',s.salarySaved],['Kas seharusnya',s.expectedCash],['Kas aktual',s.actualCash],['Selisih',s.difference],['Uang pecah besok',s.nextChange],['Setoran tunai',s.deposit],[s.resultLabel,s.operatingResult]].map(([k,v])=>'<div><span>'+safe(k)+'</span><b>'+money(v)+'</b></div>').join('')+'</div>':'')+
    (h.variance_note?'<p>Catatan: '+safe(h.variance_note)+'</p>':'')+
    (admin&&h.status==='Menunggu pemeriksaan'?(s?.payrollReady?'<button class="primary" data-review="'+h.opening_id+'" data-branch="'+site+'">Sahkan laporan</button>':'<p class="finance-alert">Gaji perlu diverifikasi sebelum laporan disahkan.</p><button class="primary" data-payroll="'+h.opening_id+'" data-branch="'+site+'">Periksa gaji</button>'):'')+'</article>'
   }).join('')
@@ -186,7 +186,7 @@ async function loadFinance(id,auto){
    (admin&&balance>0?'<form data-finance="payout" data-branch="'+site+'" data-salary-opening="'+s.opening_id+'" data-email="'+safe(s.email)+'" class="op-form"><label>Cairkan (Rp)<input type="number" min="1" max="'+balance+'" name="amount" value="'+balance+'" required></label><label>Sumber<select name="source"><option>Kas</option><option>Lainnya</option></select></label><button>Cairkan</button></form>':'')+'</div>'
   }).join('')
   return '<section class="finance-branch"><div class="row"><h3>'+icon('Keuangan')+'Keuangan · '+safe(shortBranch(site))+'</h3><span class="tag '+(current?'open':'')+'">'+(current?'Buka':'Tutup')+'</span></div>'+
-   (t?'<div class="finance-summary-title">Ringkasan keuangan hari ini</div><div class="op-grid finance-metrics">'+metric(icon('Kasir')+'Penjualan tunai',money(t.cashSales),'Sesi berjalan')+metric(icon('Keuangan')+'Penjualan QRIS',money(t.qrisSales),'Tidak termasuk kas fisik')+metric(icon('Penjualan')+'Pengeluaran kas',money(t.cashExpenses),'Tercatat otomatis')+'</div>':'')+
+   (t?'<div class="finance-summary-title">Ringkasan keuangan hari ini</div><div class="op-grid finance-metrics">'+metric(icon('Kasir')+'Penjualan tunai',money(t.cashSales),'Sesi berjalan')+metric(icon('Keuangan')+'Penjualan QRIS',money(t.qrisSales),'Tidak termasuk kas fisik')+metric(icon('Keuangan')+'Transfer',money(t.transferSales||0),'Tidak termasuk kas fisik')+metric(icon('Penjualan')+'Pengeluaran kas',money(t.cashExpenses),'Tercatat otomatis')+'</div>':'')+
    expense+'<section class="tile"><h3>Gaji karyawan</h3>'+(salary||'<p>Belum ada gaji tercatat.</p>')+'</section>'+
    (me.branch==='all'?'<details class="tile"><summary>Atur tarif gaji</summary><form data-finance="rates" data-branch="'+site+'" class="op-form"><label>Satu karyawan (Rp)<input type="number" min="0" name="single" value="'+rates.single+'" required></label><label>Dua karyawan, per orang (Rp)<input type="number" min="0" name="two" value="'+rates.two+'" required></label><button class="primary">Simpan tarif</button></form></details>':'')+
    '<section class="tile"><h3>Laporan tutup</h3>'+(summary||'<p>Belum ada laporan tutup.</p>')+'</section></section>'
@@ -334,7 +334,7 @@ function salesView(){
  const total=k=>data.daily.reduce((t,s)=>t+s[k],0)
  const amt=total('amount'),fees=total('shipping'),codes=total('codes')
  const info=metric('Omzet produk',money(amt),total('n')+' transaksi selesai','leaf')+metric('Ongkir',money(fees),'Kode unik '+money(codes))+metric('Total diterima',money(amt+fees+codes),'Produk, ongkir dan kode unik')
- const methods=['QRIS','Tunai'].map(method=>{
+ const methods=['QRIS','Tunai','Transfer'].map(method=>{
   const list=data.daily.filter(r=>r.method===method)
   const received=list.reduce((n,r)=>n+r.amount+r.shipping+r.codes,0)
   return '<div class="line"><span>'+method+'<small>'+list.reduce((n,r)=>n+r.n,0)+' transaksi</small></span><b>'+money(received)+'</b></div>'

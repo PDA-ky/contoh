@@ -22,10 +22,27 @@ function pos(){
    <div class="row"><h3>${icon('Pesanan')} Pesanan saat ini</h3><span id="count"></span></div>
    <div id="lines"></div>
    <div class="row sum"><b>Total</b><strong id="total">Rp0</strong></div>
+   <div id="pay-method" role="group" aria-label="Metode pembayaran">
+    <button data-payment="Tunai" aria-pressed="true">Tunai</button>
+    <button data-payment="Transfer" aria-pressed="false">Transfer</button>
+   </div>
+   <div id="proof-panel" hidden>
+    <b>Bukti transfer</b>
+    <button id="proof-zoom" class="proof-zoom" aria-label="Perbesar foto bukti" hidden><img id="proof-preview" alt="Pratinjau bukti transfer"></button>
+    <div class="proof-actions">
+     <button id="take-proof">Foto bukti</button>
+     <button id="pick-proof">Pilih gambar</button>
+    </div>
+    <input type="file" id="proof-camera" accept="image/*" capture="environment" hidden>
+    <input type="file" id="proof-gallery" accept="image/*" hidden>
+    <small id="proof-hint" role="status"></small>
+   </div>
+   <div id="cash-panel">
    <label for="cash">Uang diterima</label>
    <div class="cashbox"><span>Rp</span><input id="cash" placeholder="0" inputmode="numeric" autocomplete="off" maxlength="15"></div>
    <div id="denoms"></div>
    <div class="row" id="change" aria-live="polite"></div>
+   </div>
    <button id="pay" class="primary" disabled>${icon('Kasir')} Catat pembayaran</button>
    <button id="backmenu">Kembali ke menu</button>
   </div>
@@ -35,6 +52,49 @@ function pos(){
  const dialog=el('custom'),cash=el('cash'),lines=el('lines'),pay=el('pay')
  const register=el('register')
  let total=0,opened=false,keys=[],paid=0
+ let method='Tunai',proof='',photoVersion=0
+ const preview=el('proof-preview'),zoom=el('proof-zoom'),hint=el('proof-hint')
+ zoom.onclick=()=>viewTransferPhoto(proof)
+ function clearPhoto(){
+  photoVersion++
+  proof=''
+  zoom.hidden=true
+  preview.removeAttribute('src')
+  hint.textContent='Foto bukti atau pilih dari galeri setelah memeriksa dana masuk.'
+ }
+ function setPayment(value){
+  method=value
+  clearPhoto()
+  for(const btn of el('pay-method').children)btn.setAttribute('aria-pressed',btn.dataset.payment===value)
+  el('cash-panel').hidden=value!=='Tunai'
+  el('proof-panel').hidden=value!=='Transfer'
+  change()
+ }
+ for(const btn of el('pay-method').children)btn.onclick=()=>{
+  if(method!==btn.dataset.payment)setPayment(btn.dataset.payment)
+ }
+ for(const [button,input] of [['take-proof','proof-camera'],['pick-proof','proof-gallery']]){
+  el(button).onclick=()=>el(input).click()
+  el(input).onchange=async e=>{
+   const file=e.target.files[0]
+   if(!file)return
+   e.target.value=''
+   clearPhoto()
+   change()
+   hint.textContent='Menyiapkan foto…'
+   const version=photoVersion
+   try{
+    const photo=await transferPhoto(file)
+    if(version!==photoVersion||!register.isConnected)return
+    preview.src=proof=photo
+    zoom.hidden=false
+    hint.textContent='Ketuk foto untuk memperbesar. Periksa nominal dan penerima.'
+    change()
+   }catch{
+    if(version===photoVersion)hint.textContent='Foto tidak terbaca. Coba foto ulang atau pilih JPG atau PNG.'
+   }
+  }
+ }
  const inventory=()=>data.carts.find(c=>c.branch===branch)?.opening
  function scrollToPart(id){
   el(id).scrollIntoView({block:'start',behavior:motion()?'smooth':'instant'})
@@ -70,8 +130,9 @@ function pos(){
   paid=Number(cash.value.replace(/\D/g,''))
   const short=paid<total
   const missing=opened&&stockShortage(cart,inventory()?.remaining||{})
-  pay.disabled=!total||short||!opened||!!missing
-  pay.lastChild.textContent=missing?' Stok kurang · '+missing:' Catat pembayaran'
+  pay.disabled=!total||(method==='Transfer'?!proof:short)||!opened||!!missing
+  for(const id of ['take-proof','pick-proof'])el(id).disabled=!total||!opened
+  pay.lastChild.textContent=missing?' Stok kurang · '+missing:method==='Transfer'?' Periksa transfer':' Catat pembayaran'
   el('change').classList.toggle('short',short&&!!paid)
   el('change').innerHTML='<span>'+(paid&&short?'Kekurangan':'Kembalian')+'</span><b>'+money(total&&paid?Math.abs(paid-total):0)+'</b>'
   for(const b of el('denoms').children)b.setAttribute('aria-pressed',paid===Number(b.dataset.value)&&paid>0)
@@ -89,6 +150,7 @@ function pos(){
   pulse(el('change'))
  }
  function update(){
+  clearPhoto()
   keys=Object.keys(cart)
   let count=0
   total=0
@@ -142,6 +204,8 @@ function pos(){
     :variants.find(option=>availableServings(option,inventory()?.remaining)>0)||row
   if(layered)row=bandungRow(recipe(row).fillings)
   let picks=start.picks||(bread?toastMilk(row,inventory()?.ingredients):recipe(row).defaults),n=cart[editing]||1
+  let heat=editing?start.heat||'':defaultHeat(row,inventory()?.ingredients)
+  if(heat)picks=heatPicks(row,picks,heat)
   let separate=layered&&row.fillings[0].join()!==row.fillings[1].join()
   dialog.innerHTML=`<div class="custom-head">${bread?'<div class="pos-toast-preview" aria-hidden="true"></div>':picture(group)}<div><h3 id="custom-title">${row.kind}</h3><small id="price"></small></div><button class="circle" id="dismiss" aria-label="Tutup">×</button></div>
    <div class="options"><div id="choices"></div><label>Catatan<input id="kitchen" maxlength="160" placeholder="Misalnya, potong dua"></label></div>
@@ -177,10 +241,16 @@ function pos(){
    if(group==='kebab'){
     html+=block('Protein',[['daging','Daging'],['telur','Telur'],['daging.telur','Keduanya']].map(([v,label])=>option('data-protein',v,label,picks.filter(k=>spec.protein.includes(k)).join('.')===v,v.includes('.')&&!spec.included.includes('telur')?'+4 rb':'')).join(''))
    }
+   if(!spec.sweet){
+    html+=block('Tingkat kepedasan',Object.entries(heatLevels).map(([key,level])=>{
+     const ok=canSeason(row,key,ingredients)
+     return option('data-heat',key,level.name,heat===key,ok?level.hint:'Saus habis',!ok)
+    }).join(''))
+   }
    for(const [title,list] of spec.groups){
     html+=block(title==='Pelengkap'?'Tambahan':title,list.map(k=>{
      const extra=priceExtra(row,spec,picks,k)
-     const soldOut=bread&&!partAvailable(row,k,ingredients)
+     const soldOut=(bread||list===spec.sauces)&&!partAvailable(row,k,ingredients)
      return option('data-part',k,partName(group,k),picks.includes(k),soldOut?'Habis':extra?'+'+money(extra):'',soldOut&&!picks.includes(k))
     }).join(''))
    }
@@ -188,7 +258,7 @@ function pos(){
    const attr=focused?.getAttributeNames().find(a=>a.startsWith('data-'))
    el('choices').innerHTML=html
    if(attr)el('choices').querySelector('['+attr+'="'+focused.getAttribute(attr)+'"]')?.focus({preventScroll:true})
-   const item=compose(row,picks)
+   const item=compose(row,picks,heat)
    el('price').textContent=money(item.price)+' / porsi'
    el('warning').textContent=''
    dialog.querySelector('.counter b').textContent=n
@@ -198,7 +268,7 @@ function pos(){
    const draft={...cart}
    if(editing)delete draft[editing]
    draft[item.code]=(draft[item.code]||0)+n
-   const missing=(bread&&ingredientUnavailable(item,ingredients))||stockShortage(draft,inventory()?.remaining||{})
+   const missing=ingredientUnavailable(item,ingredients)||stockShortage(draft,inventory()?.remaining||{})
    el('add-food').disabled=!!missing
    if(missing)el('warning').textContent='Stok kurang · '+missing
   }
@@ -209,8 +279,15 @@ function pos(){
    if(d.variant){
     if(d.variant===row.code)return
     row=catalog.get(d.variant)
-    if(!bread)picks=recipe(row).defaults
+    if(!bread){
+     const {defaults,sauces}=recipe(row)
+     picks=defaults.filter(k=>!sauces.includes(k)).concat(picks.filter(k=>sauces.includes(k)))
+    }
+   }else if(d.heat){
+    heat=d.heat
+    picks=heatPicks(row,picks,heat)
    }else if(d.part){
+    if(recipe(row).sauces.includes(d.part))heat=''
     picks=picks.includes(d.part)?picks.filter(k=>k!==d.part):[...picks,d.part]
    }else if(d.protein){
     picks=[...d.protein.split('.'),...picks.filter(k=>!['daging','telur'].includes(k))]
@@ -231,7 +308,7 @@ function pos(){
     row=bandungRow(floors)
    }else if(d.step)n+=Number(d.step)
    else if(btn.id==='add-food'){
-    const key=orderCode(compose(row,picks),el('kitchen').value)
+    const key=orderCode(compose(row,picks,heat),el('kitchen').value)
     const amount=n+(editing===key?0:cart[key]||0)
     if(amount>99||(!editing&&!cart[key]&&keys.length>=60)){
      el('warning').textContent='Maksimal 99 porsi per racikan dan 60 racikan per pesanan.'
@@ -252,15 +329,25 @@ function pos(){
   dialog.showModal()
  }
  pay.onclick=()=>run(async()=>{
-  if(pay.disabled||!opened||paid<total||!total)return
+  const transfer=method==='Transfer'
+  if(pay.disabled||!opened||!total||(transfer?!proof:paid<total))return
   const back=paid-total,paidAtSale=paid
-  if(!await syababUI.confirm({type:'warning',title:'Konfirmasi pembayaran tunai',message:branches[branch]+'\nTotal '+money(total)+'\nTunai '+money(paid)+'\nKembalian '+money(back)+'\n\nPembayaran sudah diterima?',confirmText:'Pembayaran diterima',cancelText:'Periksa lagi'}))return
+  if(transfer){
+   if(!await syababUI.confirm({type:'warning',title:'Dana sudah masuk?',message:branches[branch]+' · '+money(total)+'\nPeriksa mutasi rekening penerima. Foto bukti saja belum memastikan pembayaran.',confirmText:'Dana sudah masuk',cancelText:'Periksa lagi'}))return
+  }else if(!await syababUI.confirm({type:'warning',title:'Konfirmasi pembayaran tunai',message:branches[branch]+'\nTotal '+money(total)+'\nTunai '+money(paid)+'\nKembalian '+money(back)+'\n\nPembayaran sudah diterima?',confirmText:'Pembayaran diterima',cancelText:'Periksa lagi'}))return
   receipt||=crypto.randomUUID()
   register.inert=true
   try{
-   const result=await api('pos',{items:cart,branch,id:receipt})
+   const photo=proof
+   const result=await api('pos',{items:cart,branch,id:receipt,method,...(transfer?{confirmed:true,confirmedTotal:total,proof:photo}:{})})
    cart={}
    update()
+   if(transfer){
+    setPayment('Tunai')
+    showTransferReceipt(result.number,branch,result.total,photo)
+    await refresh(true)
+    return
+   }
    dialog.innerHTML='<div class="done"><h3>'+safe(result.number)+' tersimpan</h3><p>Tunai '+money(paidAtSale)+' · Total '+money(result.total)+'</p><b>Kembalian '+money(back)+'</b><button class="primary">Transaksi berikutnya</button></div>'
    dialog.onclick=()=>{closeSheet();scrollToPart('register')}
    dialog.showModal()
@@ -272,4 +359,75 @@ function pos(){
  })
  update()
  updateRegisterStatus()
+}
+
+async function transferPhoto(file){
+ const url=URL.createObjectURL(file)
+ try{
+  const image=new Image()
+  image.src=url
+  await image.decode()
+  const scale=Math.min(1,1600/Math.max(image.naturalWidth,image.naturalHeight))
+  const canvas=document.createElement('canvas')
+  canvas.width=Math.max(1,Math.round(image.naturalWidth*scale))
+  canvas.height=Math.max(1,Math.round(image.naturalHeight*scale))
+  const ctx=canvas.getContext('2d')
+  ctx.fillStyle='#fff'
+  ctx.fillRect(0,0,canvas.width,canvas.height)
+  ctx.drawImage(image,0,0,canvas.width,canvas.height)
+  for(const quality of [.88,.76,.6,.45]){
+   const result=canvas.toDataURL('image/jpeg',quality)
+   if(result.length<1350000&&result.startsWith('data:image/jpeg;'))return result
+  }
+  throw Error('Foto terlalu besar')
+ }finally{URL.revokeObjectURL(url)}
+}
+
+function viewTransferPhoto(photo){
+ const viewer=document.createElement('dialog')
+ viewer.className='photo-viewer'
+ viewer.setAttribute('aria-label','Foto bukti transfer')
+ viewer.innerHTML='<button>Tutup foto</button><img alt="Bukti transfer">'
+ viewer.querySelector('img').src=photo
+ viewer.querySelector('button').onclick=()=>viewer.close()
+ viewer.onclose=()=>viewer.remove()
+ el('team').append(viewer)
+ viewer.showModal()
+}
+
+function showTransferReceipt(number,site,total,photo){
+ const text=['Bukti transfer · Kebab Syabab',branches[site],number,'Total '+money(total)].join('\n')
+ const file=new File([Uint8Array.from(atob(photo.split(',')[1]),c=>c.charCodeAt(0))],'Bukti-'+number+'.jpg',{type:'image/jpeg'})
+ const share={files:[file],text}
+ const sheet=document.createElement('dialog')
+ sheet.className='transfer-receipt'
+ sheet.setAttribute('aria-labelledby','transfer-title')
+ sheet.innerHTML='<h3 id="transfer-title">Transfer tercatat</h3><p>'+safe(number+' · '+branches[site])+'</p><strong>'+money(total)+'</strong>'+
+  '<button class="proof-zoom" aria-label="Perbesar foto bukti"><img alt="Bukti transfer"></button><small role="status">Pilih WhatsApp, lalu pilih kontak atau grup penerima.</small>'+
+  '<button class="primary">Bagikan ke WhatsApp</button>'+
+  '<div hidden><a download>Simpan foto</a><a target="_blank" rel="noopener noreferrer">Buka WhatsApp</a></div>'+
+  '<button>Tutup</button>'
+ sheet.querySelector('img').src=photo
+ const [download,wa]=sheet.querySelectorAll('a')
+ download.href=photo
+ download.download=file.name
+ wa.href='https://wa.me/?text='+encodeURIComponent(text)
+ const [zoom,send,close]=sheet.querySelectorAll('button')
+ zoom.onclick=()=>viewTransferPhoto(photo)
+ function fallback(){
+  send.hidden=true
+  download.parentNode.hidden=false
+  sheet.querySelector('small').textContent='Simpan foto, buka WhatsApp, lalu lampirkan foto bersama ringkasan transaksi.'
+ }
+ if(!navigator.share||!navigator.canShare?.({files:[file]}))fallback()
+ send.onclick=async()=>{
+  send.disabled=true
+  try{await navigator.share(share)}
+  catch(error){if(error.name!=='AbortError')fallback()}
+  finally{send.disabled=false}
+ }
+ close.onclick=()=>sheet.close()
+ sheet.onclose=()=>sheet.remove()
+ el('team').append(sheet)
+ sheet.showModal()
 }
