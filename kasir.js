@@ -117,6 +117,11 @@ function pos(){
   el('outlets').innerHTML=branch==='all'?'<p>Pilih gerobak untuk mulai</p>'+data.carts.map(c=>
    '<button data-page="'+(c.opened?'Kasir':'Stok')+'" data-branch="'+c.branch+'">'+icon('store')+shortBranch(c.branch)+'<span class="state '+(c.opened?'Selesai':'Batal')+'">'+(c.opened?'Buka':'Tutup')+'</span></button>').join(''):
    '<span class="state '+(opened?'Selesai':'Batal')+'">'+(opened?'Buka':'Tutup')+'</span>'+(opened?'':'<button data-page="Stok">Lihat stok</button>')
+  const history=document.createElement('button')
+  history.className='today-orders'
+  history.innerHTML=icon('Pesanan')+' Riwayat hari ini'
+  history.onclick=openTodayOrders
+  outlets.append(history)
   for(const btn of el('products').children){
    const group=btn.dataset.food
    btn.disabled=!opened||!inventory()?.products?.[group]
@@ -344,6 +349,8 @@ function pos(){
   let picks=start.picks||(bread?toastMilk(row,inventory()?.ingredients):recipe(row).defaults),n=cart[editing]||1
   let heat=editing?start.heat||'':defaultHeat(row,inventory()?.ingredients)
   if(heat)picks=heatPicks(row,picks,heat)
+  const classic=group==='biasa'
+  let mixed=classic&&recipe(row).flavor.length===2
   let separate=layered&&row.fillings[0].join()!==row.fillings[1].join()
   dialog.innerHTML=`<div class="custom-head">${bread?'<div class="pos-toast-preview" aria-hidden="true"></div>':picture(group)}<div><h3 id="custom-title">${row.kind}</h3><small id="price"></small></div><button class="circle" id="dismiss" aria-label="Tutup">×</button></div>
    <div class="options"><div id="choices"></div><label>Catatan<input id="kitchen" maxlength="160" placeholder="Misalnya, potong dua"></label></div>
@@ -369,9 +376,13 @@ function pos(){
    if(layered){
     const floor=i=>block((i?'Isian bawah':'Isian atas')+' · pilih 1 atau 2 rasa',bandungFlavors.map(f=>flavorOption(f.key,f.price,'data-floor',i+'-'+f.key,row.fillings[i].includes(f.key),row.fillings[i].length===2)).join(''))
     html=floor(0)+block('Lapisan bawah',option('data-separate',0,'Sama dengan atas',!separate)+option('data-separate',1,'Beda rasa',separate))+(separate?floor(1):'')+'<small>Keju atau kacang cukup tambah Rp5.000 sekali per roti.</small>'
+   }else if(classic){
+    const selected=spec.flavor
+    html=block('Jenis isian',option('data-mode','single','Single · 1 rasa',!mixed)+option('data-mode','mix','Mix · 2 rasa',mixed))+
+     block(mixed?'Rasa ('+selected.length+'/2)':'Rasa',classicFlavors.map(f=>flavorOption(f.key,f.price,'data-classic',f.key,selected.includes(f.key),mixed)).join(''))+
+     '<small>Mix dua rasa mulai Rp13.000. Dengan keju atau kacang, total Rp18.000.</small>'
    }else{
     html=block(group==='kebab'?'Ukuran':spec.sweet?'Rasa':'Varian',variants.map(r=>{
-     if(bread)return flavorOption(recipe(r).flavor[0],r.price,'data-variant',r.code,r.code===row.code)
      const count=availableServings(r,inventory()?.remaining)
      return option('data-variant',r.code,r.variant,r.code===row.code,money(r.price)+(count===null?'':' · '+count+' tersedia'),count===0)
     }).join(''))
@@ -409,12 +420,24 @@ function pos(){
    const missing=ingredientUnavailable(item,ingredients)||stockShortage(draft,inventory()?.remaining||{})
    el('add-food').disabled=!!missing
    if(missing)el('warning').textContent='Stok kurang · '+missing
+   if(mixed&&spec.flavor.length!==2){
+    el('add-food').disabled=true
+    el('warning').textContent='Pilih dua rasa untuk Mix.'
+   }
   }
   dialog.onclick=e=>{
    const btn=e.target.closest('button')
    if(!btn||btn.id==='dismiss'||dialog.classList.contains('closing'))return
    const d=btn.dataset
-   if(d.variant){
+   if(d.mode){
+    if(mixed===(d.mode==='mix'))return
+    mixed=d.mode==='mix'
+    const first=recipe(row).flavor[0]
+    row=mixed?classicRow([]):first?classicRow([first]):firstToast(variants,inventory()?.remaining,inventory()?.ingredients)
+   }else if(d.classic){
+    const keys=recipe(row).flavor
+    row=classicRow(!mixed?[d.classic]:keys.includes(d.classic)?keys.filter(k=>k!==d.classic):[...keys.slice(-1),d.classic])
+   }else if(d.variant){
     if(d.variant===row.code)return
     row=catalog.get(d.variant)
     if(!bread){

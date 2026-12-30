@@ -46,6 +46,20 @@ const bandungFlavors=menu.filter(r=>r.group==='bakar'&&r.variant.startsWith('Sin
 const isToastGroup=group=>group==='biasa'||group==='bakar'
 const toastFlavorName=key=>({coklat:'Meses',beri:'Blueberry',srikaya:'Srikaya'})[key]||parts[key]
 const flavorNames=keys=>keys.map(toastFlavorName).join(' + ')
+// One Classic loaf, two distinct fillings. Preserve the original codes for singles.
+const classicFlavors=menu.filter(r=>r.group==='biasa').map(row=>({key:recipe(row).flavor[0],price:row.price,row}))
+function classicRow(keys){
+  const selected=classicFlavors.filter(f=>keys.includes(f.key))
+  if(selected.length===1)return selected[0].row
+  const flavor=selected.map(f=>f.key)
+  return {group:'biasa',kind:'Roti Biasa',variant:'Mix · '+(flavorNames(flavor)||'Pilih rasa'),
+    price:Math.max(classicFlavors[0].price,...selected.map(f=>f.price)),
+    fillings:[flavor],code:'classic-mix-'+flavor.join('.')}
+}
+for(const [i,a] of classicFlavors.entries())for(const b of classicFlavors.slice(i+1)){
+  const row=classicRow([a.key,b.key])
+  catalog.set(row.code,row)
+}
 const toastAtlas='/assets/lapis.webp?v=roti8'
 // Each toast piece is cut from the same sheet so the edges line up when it closes.
 const toastTiles=['bakar','biasa','tengah','roti','coklat','stroberi','pandan','srikaya','nanas','beri','keju','kacang']

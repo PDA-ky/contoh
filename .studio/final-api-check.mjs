@@ -184,3 +184,29 @@ await call('stock',{branch,kind:'Tutup',stock:initial,openingId:shift,finance:{a
 const totals=JSON.parse(db.prepare('SELECT summary FROM shift_finance WHERE opening_id=?').get(shift).summary)
 for(const [k,v] of Object.entries({sales:24000,cashSales:12000,qrisSales:0,transferSales:12000,expectedCash:12000,difference:0}))assert.equal(totals[k],v,k)
 console.log('OK: manual transfer, scoped photo, retry, sauce validation, web order and cash separation')
+
+// The daily WhatsApp export must not depend on the live queue's 150-row window.
+await call('orderHistory',{branch:'aphen'},'harun',403)
+await call('orderHistory',{branch:'all'},'harun',403)
+const dayId=(await call('orderHistory',{branch:'all'},'finance')).day
+const boundary=dayId*86400-25200
+const insert=db.prepare("INSERT INTO orders(branch,source,created,items,state,total,phone,customer,address,proof) VALUES (?,'Web',?,?,'Baru',13000,'private','private','private','private')")
+const sample=JSON.stringify([{name:'Test',detail:'Mix',n:1,price:13000,note:'private'}])
+const yesterday=insert.run(branch,boundary-1,sample).lastInsertRowid
+const other=insert.run('aphen',boundary,sample).lastInsertRowid
+const expected=Array.from({length:155},()=>insert.run(branch,boundary,sample).lastInsertRowid)
+const found=new Set()
+let cursor
+do{
+ const page=await call('orderHistory',{branch,day:dayId,before:cursor},'harun')
+ assert(!JSON.stringify(page).includes('private'))
+ for(const row of page.rows){
+  assert.equal(row.branch,branch)
+  assert(!found.has(row.id))
+  found.add(row.id)
+ }
+ cursor=page.before
+}while(cursor)
+assert(expected.every(id=>found.has(id)))
+assert(!found.has(yesterday)&&!found.has(other))
+console.log('OK: paginated history, WIB midnight, private fields, per-branch permissions')

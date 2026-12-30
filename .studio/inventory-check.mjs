@@ -183,3 +183,20 @@ for(const action of ['orders','pos']){
 }
 for(const key of [classic,'Roti · Bandung'])assert.equal((await current()).remaining[key],18)
 console.log('OK: eight spreads per bread, both channels, premium mix, unavailable spreads and optional milk')
+
+// A Classic mix consumes one loaf, checks both spreads and charges the premium once.
+const combos=['coklat','srikaya','pandan','beri','nanas','stroberi','keju','kacang']
+for(const [i,a] of combos.entries())for(const b of combos.slice(i+1)){
+ const mix=resolveItem('classic-mix-'+a+'.'+b+'~putih')
+ assert.equal(mix.price,['keju','kacang'].includes(b)?18000:13000)
+ assert.deepEqual(stockIngredients(mix),[classic])
+ assert.equal(ingredientRequirements(mix).filter(k=>k.startsWith('Selai · ')).length,2)
+}
+assert.equal(resolveItem('classic-mix-nanas.nanas~'),undefined)
+for(const action of ['pos','orders']){
+ await request(action,basket({'classic-mix-pandan.stroberi~sucok':1}),409)
+ await request(action,basket({'classic-mix-beri.nanas~':1}),409)
+ assert.equal((await request(action,basket({'classic-mix-coklat.keju~sucok':1,'classic-mix-pandan.nanas~':1}))).total,31000)
+}
+assert.equal((await current()).remaining[classic],14)
+console.log('OK: 28 Classic combinations, stock, both channels and premium charged once')

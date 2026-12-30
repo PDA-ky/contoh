@@ -323,9 +323,9 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
  const b=d.branch
  const finance=user?.branch==='finance'
  const boss=user?.branch==='all'||finance
- check(!finance||['data','operations','shift','targets','finance','attendancePhoto','settings','transferProof'].includes(action),'Akses baca saja.',403)
+ check(!finance||['data','operations','shift','targets','finance','attendancePhoto','settings','transferProof','orderHistory'].includes(action),'Akses baca saja.',403)
  const siteExists=typeof b==='string'&&!!(await stmt('SELECT 1 FROM carts WHERE branch=?',b).first())
- check(siteExists||(boss&&b==='all'&&['data','operations','settings'].includes(action)),'Gerobak tidak tersedia.',403)
+ check(siteExists||(boss&&b==='all'&&['data','operations','settings','orderHistory'].includes(action)),'Gerobak tidak tersedia.',403)
  check(!user||boss||user.branch===b,'Gerobak tidak sesuai.',403)
  if(action==='settings'){
   check(boss,'Pengaturan hanya untuk pengelola.',403)
@@ -702,6 +702,20 @@ export async function onRequest({request:r,env:{DB},params,waitUntil}){
   if(pos)check(order.method===method&&order.total===total,'Transaksi sudah tercatat dengan pembayaran berbeda. Periksa riwayat pesanan.',409)
   if(!pos&&inserted.meta?.changes&&waitUntil)waitUntil(signalOrders(stmt,list,b,now).catch(()=>console.warn('Push delivery unavailable')))
   return reply({number:'KS-'+order.id,total:order.total,key:order.tracking})
+ }
+ if(action==='orderHistory'){
+  // Scope by creation date in WIB, independent of the live queue limit and status filter.
+  const day=wibDay(now),start=day*86400-25200
+  check(d.day===undefined||d.day===day,'Tanggal sudah berubah. Buka kembali riwayat hari ini.',409)
+  const before=d.before??Number.MAX_SAFE_INTEGER
+  check(Number.isSafeInteger(before)&&before>0)
+  const rows=await list(`SELECT id,branch,created,source='Web' AS online,items,state,paid,method,total,fee,pay_code
+    FROM orders WHERE (branch=? OR ?='all') AND created>=? AND created<? AND id<? ORDER BY id DESC LIMIT 51`,
+    b,b,start,start+86400,before)
+  const more=rows.length>50
+  if(more)rows.pop()
+  return reply({day,before:more?rows[rows.length-1].id:null,rows:rows.map(o=>({...o,
+   items:JSON.parse(o.items).map(({name,n,price,detail})=>({name,n,price,detail}))}))})
  }
  if(action==='data'){
   const where=" WHERE (branch=? OR ?='all')"

@@ -265,7 +265,7 @@ function orders(auto=false){
  if(!auto||!el('queue')){
   view.innerHTML=`<div class="queue-toolbar">
     <div class="branch-list">${data.carts.map(badge).join('')}</div>
-    <div class="alert-tools"><span id="sync">Terhubung</span><button id="audio-toggle"></button><button id="push-toggle"></button></div>
+    <div class="alert-tools"><button class="today-orders">${icon('Pesanan')} Riwayat hari ini</button><span id="sync">Terhubung</span><button id="audio-toggle"></button><button id="push-toggle"></button></div>
    </div><div id="queue-tabs" aria-label="Filter pesanan"></div><div id="queue"></div>`
   updateControls()
   el('audio-toggle').onclick=()=>{
@@ -275,6 +275,7 @@ function orders(auto=false){
    updateControls()
   }
   el('push-toggle').onclick=togglePush
+  view.querySelector('.today-orders').onclick=openTodayOrders
   el('queue-tabs').onclick=e=>{
    const t=e.target.closest('[data-tab]')
    if(t){orderFilter=t.dataset.tab;orders(true);el('queue-tabs').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})}
@@ -313,4 +314,87 @@ function orders(auto=false){
   prev.delete(String(o.id))
  })
  for(const old of prev.values())old.remove()
+}
+
+function todayOrderText(rows,day,site){
+ const dateLabel=new Date(day*86400000).toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})
+ const methods=new Map()
+ let paid=0,cancelled=0,received=0
+ const details=rows.map(o=>{
+  const time=new Date(o.created*1000).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+  const sum=o.total+(o.fee||0)+(o.pay_code||0)
+  const status=o.state==='Batal'?'Batal':o.paid?'Lunas':'Belum lunas'
+  if(o.state==='Batal')cancelled++
+  else if(o.paid){
+   paid++
+   received+=sum
+   const method=o.method||'Lainnya'
+   methods.set(method,(methods.get(method)||0)+sum)
+  }
+  const header='*KS-'+o.id+'* · '+time+' · '+(site==='all'?shortBranch(o.branch)+' · ':'')+(o.online?'Web':'Kasir')
+  const items=o.items.map(i=>'• '+i.n+' × '+i.name+' · '+money(i.n*i.price)+(i.detail?'\n  '+i.detail:''))
+  const charges=[]
+  if(o.fee)charges.push('Ongkir '+money(o.fee))
+  else if(o.fee===null&&o.online&&o.state!=='Batal')charges.push('Ongkir belum ditetapkan')
+  if(o.pay_code)charges.push('Kode unik '+money(o.pay_code))
+  const state=o.state==='Batal'?'Batal':o.state+' · '+status+(o.method?' · '+o.method:'')
+  return [header,...items,...charges,money(sum)+' · '+state].join('\n')
+ })
+ return ['*Kebab Syabab · Riwayat pesanan*',site==='all'?'Semua gerobak':branches[site],dateLabel+' · WIB',
+  rows.length+' pesanan · '+paid+' lunas · '+(rows.length-paid-cancelled)+' belum lunas · '+cancelled+' batal',
+  ...Array.from(methods,([method,total])=>method+' '+money(total)),'*Total lunas '+money(received)+'*',
+  '',details.join('\n\n')].join('\n')
+}
+
+function openTodayOrders(){
+ run(async()=>{
+  const site=branch,rows=[]
+  let day,before
+  do{
+   const page=await api('orderHistory',{branch:site,day,before})
+   rows.push(...page.rows)
+   day=page.day
+   before=page.before
+  }while(before)
+  if(!rows.length)return notify('Belum ada pesanan hari ini.','info')
+  const text=todayOrderText(rows.reverse(),day,site)
+  const sheet=document.createElement('dialog')
+  sheet.id='today-orders'
+  sheet.setAttribute('aria-labelledby','today-title')
+  sheet.innerHTML='<div class="row"><h3 id="today-title">Riwayat hari ini</h3><button class="circle" aria-label="Tutup riwayat">×</button></div>'+
+   '<p>Semua status pesanan kasir dan website. Hanya pembayaran lunas yang dijumlahkan.</p>'+
+   '<textarea aria-label="Riwayat untuk WhatsApp" readonly></textarea><small role="status"></small>'+
+   '<div class="today-actions"><button>Salin riwayat</button><a class="primary" target="_blank" rel="noopener noreferrer">Buka WhatsApp</a></div>'
+  sheet.querySelector('textarea').value=text
+  const info=sheet.querySelector('small'),wa=sheet.querySelector('a')
+  const short=encodeURIComponent(text).length<1800
+  // Long reports stay intact even when the device cannot open a long prefilled link.
+  wa.href=short?'https://wa.me/?text='+encodeURIComponent(text):'https://web.whatsapp.com/'
+  info.textContent=short?'Pilih kontak atau grup di WhatsApp.':'Riwayat panjang. Salin dulu, lalu tempel di WhatsApp.'
+  if(!short&&navigator.share){
+   wa.textContent='Bagikan'
+   info.textContent='Pilih Bagikan, lalu pilih WhatsApp dan penerima.'
+   wa.onclick=async e=>{
+    e.preventDefault()
+    try{await navigator.share({text})}
+    catch(err){if(err.name!=='AbortError')info.textContent='Salin riwayat, lalu tempel di WhatsApp.'}
+   }
+  }
+  const [close,copy]=sheet.querySelectorAll('button')
+  copy.onclick=async()=>{
+   try{
+    await navigator.clipboard.writeText(text)
+    info.textContent='Riwayat disalin. Tempel di kontak atau grup WhatsApp pilihanmu.'
+   }catch{
+    const field=sheet.querySelector('textarea')
+    field.focus()
+    field.select()
+    info.textContent='Teks dipilih. Gunakan perintah Salin di perangkatmu.'
+   }
+  }
+  close.onclick=()=>sheet.close()
+  sheet.onclose=()=>sheet.remove()
+  el('team').append(sheet)
+  sheet.showModal()
+ })
 }

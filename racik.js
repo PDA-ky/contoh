@@ -209,7 +209,11 @@ function breadPosition(layers,i,packed){
   if(key==='tutup')return packed?41:21
   if(key==='roti')return packed?59:76
   if(toppings[key])return packed?51:44
-  return (packed?53:64)+(key==='mentega'?3:0)
+  const y=packed?53:64
+  if(key==='mentega')return y+3
+  if(toastTiles.indexOf(layers[i+1])>=4)return y+(packed?2:4)
+  if(toastTiles.indexOf(layers[i-1])>=4)return y-(packed?2:4)
+  return y
 }
 function basketPhoto(item){
   if(!item.layers?.includes('tutup'))return '<img alt="" src="'+asset(item.group)+'">'
@@ -949,10 +953,10 @@ function customize(d,editCode){
   const bandung=d.id==='bakar'
   let floors,side,linked
   function initFloors(){
-    if(!bandung)return
+    if(!isToast)return
     const [top,bottom]=recipe(row).fillings
     side=0
-    linked=top.join('.')===bottom.join('.')
+    linked=!bandung||top.join('.')===bottom.join('.')
     floors=[top,linked?[]:bottom].map(keys=>({keys,mix:keys.length===2}))
   }
   initFloors()
@@ -995,11 +999,11 @@ function customize(d,editCode){
     item=compose(row,picks,heat)
     for(const btn of box.querySelectorAll('[data-heat]'))btn.setAttribute('aria-pressed',String(btn.dataset.heat===heat))
     if(box.querySelector('.heat-description'))box.querySelector('.heat-description').textContent=heat?heatLevels[heat].hint:'Saus diatur sendiri'
-    const pending=bandung?floors.findIndex((f,i)=>(!i||!linked)&&f.keys.length!==(f.mix?2:1)):-1
+    const pending=isToast?floors.findIndex((f,i)=>(!i||!linked)&&f.keys.length!==(f.mix?2:1)):-1
     const unavailable=ingredientUnavailable(item,ingredientsForSelected())
     finish.disabled=pending!==-1||!!unavailable
     $('#pack').disabled=finish.disabled
-    finish.firstElementChild.textContent=pending!==-1?'Lengkapi rasa '+(pending?'bawah':'atas'):unavailable?'Bahan '+unavailable.replace(' · ',' ')+' habis':'Selesai racik'
+    finish.firstElementChild.textContent=pending!==-1?(bandung?'Lengkapi rasa '+(pending?'bawah':'atas'):'Pilih '+(floors[0].mix?'dua rasa':'satu rasa')):unavailable?'Bahan '+unavailable.replace(' · ',' ')+' habis':'Selesai racik'
     $('#mix-total').textContent=money(item.price)
     $('#mix-name').textContent=bandung?row.fillings.map((keys,i)=>(i?'Bawah · ':'Atas · ')+(flavorNames(keys)||'…')).join(' / '):row.kind+' '+row.variant
     $('#mix-price').textContent=money(row.price)+(item.additions?' + '+money(item.additions):'')+' / porsi'
@@ -1031,10 +1035,10 @@ function customize(d,editCode){
     render()
     box.scrollTop=top
   }
-  function renderBandung(){
+  function renderToast(){
     const active=floors[side]
     const top=floors[0],bottom=linked?top:floors[1]
-    row=bandungRow([top.keys,bottom.keys])
+    row=bandung?bandungRow([top.keys,bottom.keys]):classicRow(top.keys)
     const complete=f=>f.keys.length===(f.mix?2:1)
     function update(focus,reset=false){
       motion.clear()
@@ -1044,46 +1048,49 @@ function customize(d,editCode){
       box.scrollTop=scroll
       if(focus)box.querySelector(focus)?.focus({preventScroll:true})
     }
-    function openFloor(index){
-      if(index)linked=false
-      side=index
-      update(index?'#lower-choice':'#upper-choice',true)
+    let relation
+    if(bandung){
+      function openFloor(index){
+        if(index)linked=false
+        side=index
+        update(index?'#lower-choice':'#upper-choice',true)
+      }
+      const strip=document.createElement('div')
+      strip.className='floor-select'
+      function toggle(index){
+        const button=document.createElement('button')
+        button.type='button'
+        button.id=index?'lower-choice':'upper-choice'
+        button.disabled=index===1&&!complete(top)
+        button.setAttribute('aria-pressed',String(side===index))
+        const label=index&&linked?'Sama dengan atas':flavorNames(row.fillings[index])||'Pilih rasa'
+        button.innerHTML='<small>'+(index?'2 · Bawah':'1 · Atas')+'</small><strong>'+label+'</strong>'
+        button.onclick=()=>openFloor(index)
+        return button
+      }
+      const swap=document.createElement('button')
+      swap.id='swap-layers'
+      swap.type='button'
+      swap.title='Tukar rasa atas dan bawah'
+      swap.setAttribute('aria-label',swap.title)
+      swap.disabled=linked||!complete(top)||!complete(bottom)
+      swap.innerHTML='<svg class="i" aria-hidden="true"><path d="M8 20V4L3 9M16 4v16l5-5"/></svg>'
+      swap.onclick=()=>{
+        floors.reverse()
+        update('#swap-layers',true)
+      }
+      strip.append(toggle(0),swap,toggle(1))
+      box.append(strip)
+      relation=mixGroup('Rasa lapisan bawah',[['same','Sama dengan atas'],['different','Racik berbeda']],
+        linked?'same':'different',value=>{
+          linked=value==='same'
+          side=linked?0:1
+          update(linked?'#upper-choice':'#lower-choice',true)
+        },'lower-mode')
+      if(side)box.append(relation)
     }
-    const strip=document.createElement('div')
-    strip.className='floor-select'
-    function toggle(index){
-      const button=document.createElement('button')
-      button.type='button'
-      button.id=index?'lower-choice':'upper-choice'
-      button.disabled=index===1&&!complete(top)
-      button.setAttribute('aria-pressed',String(side===index))
-      const label=index&&linked?'Sama dengan atas':flavorNames(row.fillings[index])||'Pilih rasa'
-      button.innerHTML='<small>'+(index?'2 · Bawah':'1 · Atas')+'</small><strong>'+label+'</strong>'
-      button.onclick=()=>openFloor(index)
-      return button
-    }
-    const swap=document.createElement('button')
-    swap.id='swap-layers'
-    swap.type='button'
-    swap.title='Tukar rasa atas dan bawah'
-    swap.setAttribute('aria-label',swap.title)
-    swap.disabled=linked||!complete(top)||!complete(bottom)
-    swap.innerHTML='<svg class="i" aria-hidden="true"><path d="M8 20V4L3 9M16 4v16l5-5"/></svg>'
-    swap.onclick=()=>{
-      floors.reverse()
-      update('#swap-layers',true)
-    }
-    strip.append(toggle(0),swap,toggle(1))
-    box.append(strip)
-    const relation=mixGroup('Rasa lapisan bawah',[['same','Sama dengan atas'],['different','Racik berbeda']],
-      linked?'same':'different',value=>{
-        linked=value==='same'
-        side=linked?0:1
-        update(linked?'#upper-choice':'#lower-choice',true)
-      },'lower-mode')
-    if(side)box.append(relation)
     const position=side?'bawah':'atas'
-    box.append(mixGroup('Lapisan '+position,[['single','Single · 1 rasa'],['mix','Mix · 2 rasa']],
+    box.append(mixGroup(bandung?'Lapisan '+position:'Jenis isian',[['single','Single · 1 rasa'],['mix','Mix · 2 rasa']],
       active.mix?'mix':'single',mode=>{
         active.mix=mode==='mix'
         active.keys=active.mix?[]:active.keys.slice(0,1)
@@ -1091,9 +1098,9 @@ function customize(d,editCode){
       },'mode'))
     const choices=document.createElement('fieldset')
     choices.id='flavors'
-    const title=active.mix?'Rasa '+position+' ('+active.keys.length+'/2)':'Rasa '+position
+    const title=(bandung?'Rasa '+position:'Rasa')+(active.mix?' ('+active.keys.length+'/2)':'')
     choices.innerHTML='<legend>'+title+'</legend><div class="option-grid"></div>'
-    for(const {key,price} of bandungFlavors){
+    for(const {key,price} of (bandung?bandungFlavors:classicFlavors)){
       const el=document.createElement('label')
       const stock=toastStock(row,key,stockForSelected(),ingredientsForSelected())
       el.innerHTML='<input name="filling" value="'+key+'" type="'+(active.mix?'checkbox':'radio')+'">'+
@@ -1111,29 +1118,25 @@ function customize(d,editCode){
       choices.lastElementChild.append(el)
     }
     box.append(choices)
-    if(!side)box.append(relation)
+    if(bandung&&!side)box.append(relation)
     const hint=document.createElement('p')
     hint.className='mix-hint'
-    hint.textContent='Keju atau kacang hanya menambah Rp5.000 sekali per roti, termasuk jika dipilih di kedua lapisan.'
+    hint.textContent=!bandung?'Mix dua rasa mulai Rp13.000. Dengan keju atau kacang, total Rp18.000.':'Keju atau kacang hanya menambah Rp5.000 sekali per roti, termasuk jika dipilih di kedua lapisan.'
     box.append(hint)
   }
 
   function render(){
     box.replaceChildren()
-    if(bandung)renderBandung()
+    if(isToast)renderToast()
     const spec=recipe(row)
-    if(!bandung){
+    if(!isToast){
       const available=stockForSelected()
-    const variants=options.map(r=>{
+      const variants=options.map(r=>{
         const base=recipe(r)
         let icon=spec.sweet?base.flavor:null
         if(d.id==='burger')icon=base.protein
         if(d.id==='omelet')icon=base.protein.length?['daging','telur']:'telur'
         if(d.id!=='kebab'&&r.variant.includes('Komplit'))icon=['keju','daging']
-        if(d.id==='biasa'){
-          const key=base.flavor[0],stock=toastStock(r,key,available,ingredientsForSelected())
-          return [r,toastFlavorName(key),money(r.price)+'<br>'+stock.label,icon,stock.empty]
-        }
         const count=recipe(r).sweet&&ingredientUnavailable(r,ingredientsForSelected())?0:availableServings(r,available)
         return [r,r.variant,money(r.price)+(count===null?'':' · '+count+' tersedia'),icon,count===0]
       })
